@@ -1,0 +1,51 @@
+import { Download, Printer } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../services/api'
+import type { ApiError } from '../types'
+import { Button } from './ui/Button'
+import { Loader } from './ui/Misc'
+import { Modal } from './ui/Modal'
+
+/** 80 mm thermal receipt (PDF from the server): preview, print, save as PDF.
+ *  Order receipt: pass orderId. Payment receipt: pass collectionId. `number` is shown in the title and file name. */
+export function ReceiptModal({ orderId, collectionId, number, onClose }: { orderId?: number; collectionId?: number; number: string; onClose: () => void }) {
+  const endpoint = collectionId ? `/collections/${collectionId}/receipt/` : `/orders/${orderId}/receipt/`
+  const [url, setUrl] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const frame = useRef<HTMLIFrameElement>(null)
+
+  useEffect(() => {
+    let objectUrl: string | null = null
+    api.get(endpoint, { responseType: 'blob' })
+      .then((res) => { objectUrl = URL.createObjectURL(new Blob([res.data as BlobPart], { type: 'application/pdf' })); setUrl(objectUrl) })
+      .catch((e: ApiError) => setError(e.message || 'The receipt could not be generated.'))
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [endpoint])
+
+  const fileName = `${collectionId ? 'payment' : 'receipt'}_${number}.pdf`
+  const heading = `${collectionId ? 'Payment receipt' : 'Receipt'} · ${number}`
+  const save = () => {
+    if (!url) return
+    const a = document.createElement('a')
+    a.href = url; a.download = fileName
+    document.body.appendChild(a); a.click(); a.remove()
+  }
+  const print = () => {
+    const w = frame.current?.contentWindow
+    if (w) { w.focus(); w.print() } else if (url) window.open(url, '_blank')
+  }
+
+  return (
+    <Modal open title={heading} onClose={onClose}
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+        <Button variant="secondary" icon={<Download size={16} />} disabled={!url} onClick={save}>Save PDF</Button>
+        <Button icon={<Printer size={16} />} disabled={!url} onClick={print}>Print</Button>
+      </>}>
+      {error ? <div className="form-error">{error}</div>
+        : !url ? <div style={{ padding: 32 }}><Loader label="Preparing the receipt…" /></div>
+        : <iframe ref={frame} className="receipt-frame" src={`${url}#toolbar=0&view=FitH`} title={heading} />}
+      <p className="cell-sub" style={{ margin: '10px 0 0' }}>Sized for 80 mm thermal paper. In the print dialog pick the thermal printer and set margins to “None”.</p>
+    </Modal>
+  )
+}
