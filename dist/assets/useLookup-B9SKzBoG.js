@@ -1,0 +1,1 @@
+import{X as e,st as t,ut as n}from"./index-Dx97YjUf.js";var r=n(t(),1);function i(t,n={}){let[i,a]=(0,r.useState)([]),[o,s]=(0,r.useState)(!1),c=JSON.stringify(n);return(0,r.useEffect)(()=>{if(!t)return;let r=!0;return s(!0),e(t,n).then(e=>r&&a(e)).catch(()=>r&&a([])).finally(()=>r&&s(!1)),()=>{r=!1}},[t,c]),{options:i,loading:o}}export{i as t};
