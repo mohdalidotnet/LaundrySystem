@@ -1,1 +1,0 @@
-import{st as e,ut as t}from"./index-Dx97YjUf.js";var n=t(e(),1);function r(e){let[t,r]=(0,n.useState)(()=>window.matchMedia(e).matches);return(0,n.useEffect)(()=>{let t=window.matchMedia(e),n=()=>r(t.matches);return t.addEventListener(`change`,n),()=>t.removeEventListener(`change`,n)},[e]),t}var i=()=>r(`(max-width: 768px)`);export{i as t};
