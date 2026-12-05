@@ -193,33 +193,45 @@ export const stockTxnConfig: ResourceConfig = {
 }
 
 /* ------------------------------------------------------------------ accounts */
-const cashBook = (endpoint: string, singular: string, idKey: string, numberField: string, dateField: string, head: string,
-  headLookup: string, headDesc: string, narration: string): ResourceConfig => ({
-  title: `${singular}s`, singular, endpoint, idKey, screen: '/accounts', scope: 'branch', defaultOrdering: `-${idKey}`,
-  label: (r) => r[numberField], searchPlaceholder: 'Search voucher, narration…',
-  filters: [{ name: 'tran_type', label: 'Modes', options: TRAN_TYPES }],
-  columns: [
-    { key: numberField, header: 'Voucher', primary: true, render: (r) => title(r[numberField], date(r[dateField])) },
-    { key: headDesc, header: 'Head' },
-    { key: narration, header: 'Narration', hideOnMobile: true },
-    { key: 'tran_type', header: 'Mode', render: (r) => <Badge value={r.tran_type} plain /> },
-    { key: 'amount', header: 'Amount', align: 'right', sortKey: 'amount', render: (r) => <b className="mono">{money(r.amount)}</b> },
-    { key: 'inst_name', header: 'Branch', hideOnMobile: true },
-    activeCol,
-  ],
-  fields: [
-    { name: head, label: 'Account head', type: 'select', lookup: headLookup, required: true },
-    { name: dateField, label: 'Date', type: 'date', required: true, defaultValue: new Date().toLocaleDateString('en-CA') },
-    { name: 'amount', label: 'Amount', type: 'decimal', required: true, min: 0.01 },
-    { name: 'tran_type', label: 'Payment mode', type: 'select', options: TRAN_TYPES, required: true, defaultValue: 'CASH' },
-    { name: 'tran_reference', label: 'Reference' },
-    { name: narration, label: 'Narration', type: 'textarea' },
-    active,
-  ],
-})
-export const expensesConfig = cashBook('expenses', 'Expense', 'expense_id', 'voucher_no', 'expense_date', 'expense_head_id', 'expense-heads', 'expense_head_desc', 'expense_narration')
-export const dailyPaymentsConfig = cashBook('daily-payments', 'Payment', 'payment_id', 'voucher_no', 'payment_date', 'payment_head_id', 'payment-heads', 'payment_head_desc', 'payment_narration')
-export const dailyReceiptsConfig = cashBook('daily-receipts', 'Receipt', 'rec_id', 'receipt_no', 'receipt_date', 'receipt_head_id', 'receipt-heads', 'receipt_head_desc', 'receipt_narration')
+/**
+ * Expense / payment / receipt entries. Every entry shows a Voucher no and a Receipt no: one is the system number
+ * (`sysField`), the other is typed by the user (`manualField`: the supplier's bill no, or the payer's voucher no).
+ * Rights come from the entries sub-screens under Accounts (e.g. /accounts/expenses).
+ */
+const cashBook = (endpoint: string, singular: string, idKey: string, sysField: string, manualField: string, dateField: string,
+  head: string, headLookup: string, headDesc: string, narration: string, screen: string): ResourceConfig => {
+  const voucherField = sysField === 'voucher_no' ? sysField : manualField
+  const receiptField = sysField === 'receipt_no' ? sysField : manualField
+  const manualLabel = manualField === 'receipt_no' ? 'Receipt no' : 'Voucher no'
+  return {
+    title: `${singular} entries`, singular: `${singular} entry`, endpoint, idKey, screen, scope: 'branch', defaultOrdering: `-${idKey}`,
+    label: (r) => r[sysField], searchPlaceholder: 'Search voucher, receipt no, narration…',
+    filters: [{ name: head, label: 'Heads', lookup: headLookup }, { name: 'tran_type', label: 'Modes', options: TRAN_TYPES }],
+    columns: [
+      { key: voucherField, header: 'Voucher no', primary: true, render: (r) => title(r[voucherField] || '—', date(r[dateField])) },
+      { key: receiptField, header: 'Receipt no', render: (r) => <span className="mono">{r[receiptField] || '—'}</span> },
+      { key: headDesc, header: 'Head' },
+      { key: narration, header: 'Narration', hideOnMobile: true },
+      { key: 'tran_type', header: 'Mode', render: (r) => <Badge value={r.tran_type} plain /> },
+      { key: 'amount', header: 'Amount', align: 'right', sortKey: 'amount', render: (r) => <b className="mono">{money(r.amount)}</b> },
+      { key: 'inst_name', header: 'Branch', hideOnMobile: true },
+      activeCol,
+    ],
+    fields: [
+      { name: head, label: 'Account head', type: 'select', lookup: headLookup, required: true },
+      { name: dateField, label: 'Date', type: 'date', required: true, defaultValue: new Date().toLocaleDateString('en-CA') },
+      { name: manualField, label: manualLabel, help: `${sysField === 'voucher_no' ? 'Voucher' : 'Receipt'} no is numbered automatically` },
+      { name: 'amount', label: 'Amount', type: 'decimal', required: true, min: 0.01 },
+      { name: 'tran_type', label: 'Payment mode', type: 'select', options: TRAN_TYPES, required: true, defaultValue: 'CASH' },
+      { name: 'tran_reference', label: 'Reference' },
+      { name: narration, label: 'Narration', type: 'textarea' },
+      active,
+    ],
+  }
+}
+export const expensesConfig = cashBook('expenses', 'Expense', 'expense_id', 'voucher_no', 'receipt_no', 'expense_date', 'expense_head_id', 'expense-heads', 'expense_head_desc', 'expense_narration', '/accounts/expenses')
+export const dailyPaymentsConfig = cashBook('daily-payments', 'Payment', 'payment_id', 'voucher_no', 'receipt_no', 'payment_date', 'payment_head_id', 'payment-heads', 'payment_head_desc', 'payment_narration', '/accounts/payments')
+export const dailyReceiptsConfig = cashBook('daily-receipts', 'Receipt', 'rec_id', 'receipt_no', 'voucher_no', 'receipt_date', 'receipt_head_id', 'receipt-heads', 'receipt_head_desc', 'receipt_narration', '/accounts/receipts')
 
 export const supplierPaymentsConfig: ResourceConfig = {
   title: 'Supplier payments', singular: 'Supplier payment', endpoint: 'supplier-payments', idKey: 'payment_id',

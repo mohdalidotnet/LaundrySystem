@@ -455,6 +455,8 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .matrix .sticky { position: sticky; left: 0; z-index: 1; background: var(--bg-elev); min-width: 180px; }
 .matrix thead .sticky { z-index: 3; background: var(--bg-soft); }
 .matrix-group td { background: var(--bg-soft); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
+.matrix-sub td.sticky { padding-left: 34px; }
+.matrix-sub .cell-title { font-weight: 500; }
 .lines-table td { padding: 8px 10px; }
 .lines-table .input, .lines-table .select { min-width: 110px; }
 .report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }

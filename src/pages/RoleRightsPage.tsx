@@ -36,13 +36,32 @@ export default function RoleRightsPage() {
   }, [rows])
   const dirty = rows !== null && JSON.stringify(rows) !== original
 
-  const toggle = (screenId: number, flag: Flag) => setRows((rs) => rs!.map((r) => {
-    if (r.screen_id !== screenId) return r
-    const next = { ...r, [flag]: !r[flag] }
-    if (flag === 'can_view' && !next.can_view) FLAGS.forEach(([f]) => { next[f] = false })
-    if (flag !== 'can_view' && next[flag]) next.can_view = true
-    return next
-  }))
+  /** Sub-items (e.g. Analytics → each PDF report) follow their parent: no parent View, no sub-item rights. */
+  const toggle = (screenId: number, flag: Flag) => setRows((rs) => {
+    const byId = new Map(rs!.map((r) => [r.screen_id as number, r]))
+    const target = byId.get(screenId)!
+    const on = !target[flag]
+    const ancestors = new Set<number>()
+    for (let p = target.parent_id as number | null; p != null; p = (byId.get(p)?.parent_id as number | null) ?? null) ancestors.add(p)
+    const descendants = new Set<number>([screenId])
+    let grew = true
+    while (grew) { grew = false; rs!.forEach((r) => { if (r.parent_id != null && descendants.has(r.parent_id as number) && !descendants.has(r.screen_id as number)) { descendants.add(r.screen_id as number); grew = true } }) }
+    descendants.delete(screenId)
+    return rs!.map((r) => {
+      const id = r.screen_id as number
+      if (id === screenId) {
+        const next = { ...r, [flag]: on }
+        if (flag === 'can_view' && !on) FLAGS.forEach(([f]) => { next[f] = false })
+        if (flag !== 'can_view' && on) next.can_view = true
+        return next
+      }
+      // granting anything on a sub-item makes its parents viewable
+      if (on && ancestors.has(id)) return { ...r, can_view: true }
+      // removing View from a parent removes every right on its sub-items
+      if (!on && flag === 'can_view' && descendants.has(id)) return { ...r, can_view: false, can_add: false, can_edit: false, can_delete: false }
+      return r
+    })
+  })
   const toggleColumn = (flag: Flag, value: boolean) => setRows((rs) => rs!.map((r) => ({ ...r, [flag]: value, ...(value && flag !== 'can_view' ? { can_view: true } : {}), ...(!value && flag === 'can_view' ? { can_add: false, can_edit: false, can_delete: false } : {}) })))
 
   const save = async () => {
@@ -57,7 +76,7 @@ export default function RoleRightsPage() {
 
   return (
     <div className="fade-in">
-      <PageHeader title="Role screen rights" subtitle="What each role can view, add, edit and delete. Menus follow the View right."
+      <PageHeader title="Role screen rights" subtitle="What each role can view, add, edit and delete. Menus follow the View right; sub-items (such as Analytics reports) need their parent's View."
         actions={canEdit && <>
           <Button variant="secondary" icon={<RotateCcw size={15} />} disabled={!dirty} onClick={() => setRows(JSON.parse(original))}>Discard</Button>
           <Button icon={<Save size={15} />} disabled={!dirty} loading={saving} onClick={save}>Save</Button></>} />
@@ -76,8 +95,8 @@ export default function RoleRightsPage() {
                 <Fragment key={mod}>
                   <tr className="matrix-group"><td colSpan={5}>{mod}</td></tr>
                   {list.map((r) => (
-                    <tr key={r.screen_id}>
-                      <td className="sticky"><div className="cell-title">{r.screen_name}</div><div className="cell-sub mono">{r.ui_path}</div></td>
+                    <tr key={r.screen_id} className={r.parent_id != null ? 'matrix-sub' : undefined}>
+                      <td className="sticky"><div className="cell-title">{r.parent_id != null && <span className="subtle" aria-hidden>↳ </span>}{r.screen_name}</div><div className="cell-sub mono">{r.ui_path}</div></td>
                       {FLAGS.map(([f]) => <td key={f}><input type="checkbox" disabled={!canEdit} checked={!!r[f]} onChange={() => toggle(r.screen_id, f)} aria-label={`${r.screen_name} ${f}`} /></td>)}
                     </tr>))}
                 </Fragment>))}

@@ -1,6 +1,7 @@
 import { Download, ExternalLink, FileText, Printer, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { CustomerPicker } from '../components/CustomerPicker'
 import { Button } from '../components/ui/Button'
 import { DateInput } from '../components/ui/DateInput'
 import { EmptyState, Loader, PageHeader } from '../components/ui/Misc'
@@ -9,10 +10,11 @@ import { useAuth } from '../contexts/AuthContext'
 import { useLookup } from '../hooks/useLookup'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { api, http } from '../services/api'
-import type { ApiError } from '../types'
+import type { ApiError, Option } from '../types'
 import { titleCase } from '../utils/format'
 
-interface CatalogReport { code: string; title: string; description: string; uses_dates: boolean; status_options: string[]; extra: string[] }
+interface CatalogLookup { param: string; lookup: string; label: string; required: boolean }
+interface CatalogReport { code: string; title: string; description: string; uses_dates: boolean; status_options: string[]; extra: string[]; lookups?: CatalogLookup[] }
 interface Catalog { reports: CatalogReport[]; choices: Record<string, string[]>; max_days: number }
 
 const iso = (d: Date) => d.toLocaleDateString('en-CA')
@@ -38,6 +40,30 @@ function errorText(e: unknown): string {
   return fields.length ? fields.join(' ') : err.message || 'The report could not be generated.'
 }
 
+/** A report's pick-list parameter (supplier, customer, account head); customers are searched, not listed. */
+function LookupField({ spec, value, onChange, tenantId, isSuper }: {
+  spec: CatalogLookup; value: string; onChange: (v: string) => void; tenantId: string; isSuper: boolean
+}) {
+  const ready = !isSuper || !!tenantId
+  const list = useLookup(spec.lookup !== 'customers' && ready ? spec.lookup : undefined, isSuper ? { tenant_id: tenantId } : {})
+  const [picked, setPicked] = useState<Option | null>(null)
+  const id = `rl-${spec.param}`
+  if (spec.lookup === 'customers') {
+    return (
+      <div className="field"><label htmlFor={id}>{spec.label}{spec.required && ' *'}</label>
+        <CustomerPicker value={picked} allowAdd={false} tenantId={tenantId ? Number(tenantId) : undefined}
+          onChange={(o) => { setPicked(o); onChange(o ? String(o.value) : '') }} /></div>
+    )
+  }
+  return (
+    <div className="field"><label htmlFor={id}>{spec.label}{spec.required && ' *'}</label>
+      <select id={id} className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{spec.required ? `Choose ${spec.label.toLowerCase()}…` : `All ${spec.label.toLowerCase()}s`}</option>
+        {list.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select></div>
+  )
+}
+
 /** Remount per report so parameters from one report never leak into another. */
 export default function ReportViewerPage() {
   const { code = '' } = useParams()
@@ -56,13 +82,13 @@ function ReportViewer({ code }: { code: string }) {
   const get = (k: string, d = '') => sp.get(k) ?? d
   const [form, setForm] = useState(() => ({
     date_from: get('date_from', defFrom), date_to: get('date_to', defTo), tenant_id: get('tenant_id'), inst_id: get('inst_id'),
-    status: get('status'), tran_type: get('tran_type'), payment_status: get('payment_status'), supplier_id: get('supplier_id'),
+    status: get('status'), tran_type: get('tran_type'), payment_status: get('payment_status'),
   }))
+  const [picks, setPicks] = useState<Record<string, string>>(() => ({ supplier_id: get('supplier_id'), head_id: get('head_id'), customer_id: '' }))
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
   const tenants = useLookup(isSuper ? 'tenants' : undefined)
   const branches = useLookup(isTenantWide && (!isSuper || form.tenant_id) ? 'branches' : undefined, isSuper ? { tenant_id: form.tenant_id } : {})
-  const suppliers = useLookup(code === 'purchases' && (!isSuper || form.tenant_id) ? 'suppliers' : undefined, isSuper ? { tenant_id: form.tenant_id } : {})
 
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
   const [fileName, setFileName] = useState('report.pdf')
@@ -86,13 +112,15 @@ function ReportViewer({ code }: { code: string }) {
     if (isTenantWide && form.inst_id) p.inst_id = form.inst_id
     if (form.status) p.status = form.status
     for (const x of def?.extra ?? []) if (form[x as keyof typeof form]) p[x] = form[x as keyof typeof form]
-    if (code === 'purchases' && form.supplier_id) p.supplier_id = form.supplier_id
+    for (const l of def?.lookups ?? []) if (picks[l.param]) p[l.param] = picks[l.param]
     return p
-  }, [def, form, isSuper, isTenantWide, code])
+  }, [def, form, picks, isSuper, isTenantWide])
 
   const generate = useCallback(async () => {
     if (def?.uses_dates && (!form.date_from || !form.date_to)) { setError('Choose both dates.'); return }
     if (def?.uses_dates && form.date_from > form.date_to) { setError("'To' date must be on or after the 'From' date."); return }
+    const missing = def?.lookups?.find((l) => l.required && !picks[l.param])
+    if (missing) { setError(`Choose a ${missing.label.toLowerCase()}.`); return }
     setLoading(true); setError('')
     try {
       const res = await api.get(`/reports/${code}/pdf/`, { params, responseType: 'blob' })
@@ -105,7 +133,7 @@ function ReportViewer({ code }: { code: string }) {
       setPdfUrl(null)
       setError(errorText(e))
     } finally { setLoading(false) }
-  }, [code, def, form.date_from, form.date_to, params, setSp])
+  }, [code, def, form.date_from, form.date_to, picks, params, setSp])
 
   const download = () => {
     if (!pdfUrl) return
@@ -148,7 +176,7 @@ function ReportViewer({ code }: { code: string }) {
             </>}
             {isSuper && (
               <div className="field"><label htmlFor="rtn">Tenant</label>
-                <select id="rtn" className="select" value={form.tenant_id} onChange={(e) => set({ tenant_id: e.target.value, inst_id: '', supplier_id: '' })}>
+                <select id="rtn" className="select" value={form.tenant_id} onChange={(e) => { set({ tenant_id: e.target.value, inst_id: '' }); setPicks({}) }}>
                   {!tenants.options.length && <option value="">{tenants.loading ? 'Loading…' : 'No tenants'}</option>}
                   {tenants.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select></div>
@@ -174,13 +202,10 @@ function ReportViewer({ code }: { code: string }) {
                   {(catalog?.choices[x] ?? []).map((s) => <option key={s} value={s}>{optionLabel(s)}</option>)}
                 </select></div>
             ))}
-            {code === 'purchases' && (
-              <div className="field"><label htmlFor="rsp">Supplier</label>
-                <select id="rsp" className="select" value={form.supplier_id} onChange={(e) => set({ supplier_id: e.target.value })}>
-                  <option value="">All suppliers</option>
-                  {suppliers.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select></div>
-            )}
+            {def?.lookups?.map((l) => (
+              <LookupField key={`${l.param}:${form.tenant_id}`} spec={l} value={picks[l.param] ?? ''} tenantId={form.tenant_id} isSuper={isSuper}
+                onChange={(v) => setPicks((p) => ({ ...p, [l.param]: v }))} />
+            ))}
             <Button type="submit" className="report-generate" loading={loading} icon={<FileText size={15} />}>{pdfUrl ? 'Regenerate PDF' : 'Generate PDF'}</Button>
             {error && <div className="field-error report-error" role="alert">{error}</div>}
           </form>

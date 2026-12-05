@@ -11,6 +11,7 @@ export const SCREEN_ICONS: Record<string, LucideIcon> = {
   '/suppliers': Factory, '/accounts': Wallet, '/reports': BarChart3, '/admin': Settings2, '/expense-heads': ArrowUpCircle,
   '/receipt-heads': ArrowDownCircle, '/payment-heads': BadgeDollarSign, '/tenants': Landmark, '/institutions': Building2,
   '/users': UserCog, '/roles': ShieldCheck, '/role-rights': ListChecks,
+  '/accounts/expenses': ArrowUpCircle, '/accounts/payments': BadgeDollarSign, '/accounts/receipts': ArrowDownCircle,
 }
 export const iconFor = (path: string): LucideIcon => SCREEN_ICONS[path] ?? Receipt
 

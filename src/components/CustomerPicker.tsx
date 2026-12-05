@@ -11,8 +11,10 @@ import { Button } from './ui/Button'
  * Search existing customers by name or mobile, or add a new one without leaving the screen.
  * `onCreated` receives the full customer row of a newly added customer.
  */
-export function CustomerPicker({ value, onChange, tenantId, invalid, onCreated }: {
+export function CustomerPicker({ value, onChange, tenantId, invalid, onCreated, allowAdd = true }: {
   value: Option | null; onChange: (o: Option | null) => void; tenantId?: number; invalid?: boolean; onCreated?: (c: Row) => void
+  /** false: pick only (e.g. report parameters), no "New customer" */
+  allowAdd?: boolean
 }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -47,14 +49,14 @@ export function CustomerPicker({ value, onChange, tenantId, invalid, onCreated }
           onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true) }}
           onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape') setOpen(false) }} aria-label="Search customer" />
       </div>
-      <Button variant="secondary" icon={<UserPlus size={16} />} onClick={() => { setAdding(true); setOpen(false) }}>New customer</Button>
+      {allowAdd && <Button variant="secondary" icon={<UserPlus size={16} />} onClick={() => { setAdding(true); setOpen(false) }}>New customer</Button>}
       {open && (
         <div className="dropdown customer-results">
           {loading && <div className="cell-sub" style={{ padding: 10 }}>Searching…</div>}
           {!loading && !options.length && (
             <div style={{ padding: 10, display: 'grid', gap: 8 }}>
               <span className="cell-sub">No customer found{typed ? ` for “${typed}”` : ''}.</span>
-              <Button size="sm" variant="secondary" icon={<UserPlus size={14} />} onClick={() => { setAdding(true); setOpen(false) }}>Add {typed ? `“${typed}”` : 'a new customer'}</Button>
+              {allowAdd && <Button size="sm" variant="secondary" icon={<UserPlus size={14} />} onClick={() => { setAdding(true); setOpen(false) }}>Add {typed ? `“${typed}”` : 'a new customer'}</Button>}
             </div>
           )}
           {options.map((o) => <button type="button" key={o.value} onClick={() => { onChange(o); setOpen(false); setQ('') }}>{o.label}</button>)}

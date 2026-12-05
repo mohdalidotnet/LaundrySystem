@@ -7,6 +7,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { initials, titleCase } from '../utils/format'
 
+/** A sub-item's ui_path extends another screen's in the same module, e.g. /reports/orders under /reports. */
+const isSubItem = (path: string, siblings: { ui_path: string }[]) => siblings.some((p) => p.ui_path !== path && path.startsWith(`${p.ui_path}/`))
+
 function UserMenu() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -49,8 +52,8 @@ export function AppLayout() {
   const location = useLocation()
   useEffect(() => setOpen(false), [location.pathname])
 
-  const report = PDF_REPORTS.find((r) => location.pathname === `/reports/${r.code}`)
-  const current = screens.find((s) => location.pathname === s.ui_path || location.pathname.startsWith(`${s.ui_path}/`))
+  const report = screens.find((s) => s.ui_path.startsWith('/reports/') && location.pathname === s.ui_path)
+  const current = screens.find((s) => location.pathname === s.ui_path) ?? screens.find((s) => location.pathname.startsWith(`${s.ui_path}/`))
   const bottom = BOTTOM_NAV.filter((p) => screens.some((s) => s.ui_path === p)).slice(0, 4)
 
   return (
@@ -64,19 +67,25 @@ export function AppLayout() {
           {menu.map((m) => (
             <div key={m.mod_id} className="nav-group">
               <div className="nav-group-title">{m.mod_name}</div>
-              {m.screens.map((s) => {
+              {m.screens.filter((s) => !isSubItem(s.ui_path, m.screens)).map((s) => {
                 const Icon = iconFor(s.ui_path)
+                // sub-items: screens whose ui_path extends this one (Analytics → reports, heads → entries), each by its own View right
+                const noReports = s.ui_path === '/reports' && (user?.role_code === 'CUSTOMER' || user?.role_code === 'DRIVER')
+                const children = noReports ? [] : m.screens.filter((c) => c.ui_path.startsWith(`${s.ui_path}/`))
                 const link = (
-                  <NavLink key={s.screen_id} to={s.ui_path} end={s.ui_path === '/reports'} className="nav-link" title={s.screen_name}>
+                  <NavLink key={s.screen_id} to={s.ui_path} end={children.length > 0 || s.ui_path === '/reports'} className="nav-link" title={s.screen_name}>
                     <Icon size={18} /><span className="nav-label">{s.ui_path === '/reports' ? 'Analytics' : s.screen_name}</span>
                   </NavLink>
                 )
-                if (s.ui_path !== '/reports' || user?.role_code === 'CUSTOMER' || user?.role_code === 'DRIVER') return link
-                return [link, ...PDF_REPORTS.map((r) => (
-                  <NavLink key={r.code} to={`/reports/${r.code}`} className="nav-link nav-sub" title={r.title}>
-                    <r.icon size={16} /><span className="nav-label">{r.title}</span>
-                  </NavLink>
-                ))]
+                if (!children.length) return link
+                return [link, ...children.map((c) => {
+                  const SubIcon = PDF_REPORTS.find((x) => c.ui_path === `/reports/${x.code}`)?.icon ?? iconFor(c.ui_path)
+                  return (
+                    <NavLink key={c.screen_id} to={c.ui_path} className="nav-link nav-sub" title={c.screen_name}>
+                      <SubIcon size={16} /><span className="nav-label">{c.screen_name}</span>
+                    </NavLink>
+                  )
+                })]
               })}
             </div>
           ))}
@@ -93,7 +102,7 @@ export function AppLayout() {
       <div className="main">
         <header className="topbar">
           <button className="icon-btn menu-toggle" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button>
-          <div className="topbar-title">{report?.title ?? current?.screen_name ?? (location.pathname.startsWith('/profile') ? 'My profile' : '')}</div>
+          <div className="topbar-title">{report?.screen_name ?? current?.screen_name ?? (location.pathname.startsWith('/profile') ? 'My profile' : '')}</div>
           <div className="topbar-spacer" />
           <button className="icon-btn" onClick={toggle} aria-label="Toggle theme" title="Toggle theme">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
           <UserMenu />

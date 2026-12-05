@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useParams } from 'react-router-dom'
 import { Loader } from '../components/ui/Misc'
 import { AppLayout } from '../layouts/AppLayout'
 import LoginPage from '../pages/LoginPage'
@@ -32,6 +32,9 @@ const SCREENS: Record<string, LazyExoticComponent<ComponentType>> = {
   '/expense-heads': named(simple, 'ExpenseHeadsPage'),
   '/payment-heads': named(simple, 'PaymentHeadsPage'),
   '/receipt-heads': named(simple, 'ReceiptHeadsPage'),
+  '/accounts/expenses': named(simple, 'ExpenseEntriesPage'),
+  '/accounts/payments': named(simple, 'PaymentEntriesPage'),
+  '/accounts/receipts': named(simple, 'ReceiptEntriesPage'),
   '/tenants': named(simple, 'TenantsPage'),
   '/institutions': named(simple, 'InstitutionsPage'),
   '/users': page(() => import('../pages/UsersPage')),
@@ -46,6 +49,12 @@ const NotFound = page(() => import('../pages/NotFoundPage'))
 
 const guarded = (path: string, Comp: ComponentType) => <RequireScreen path={path}><Comp /></RequireScreen>
 
+/** Each PDF report is its own Analytics sub-screen (/reports/<code>) in Role screen rights. */
+function ReportRoute() {
+  const { code = '' } = useParams()
+  return guarded(`/reports/${code}`, ReportViewer)
+}
+
 export default function AppRoutes() {
   return (
     <Suspense fallback={<Loader />}>
@@ -57,7 +66,7 @@ export default function AppRoutes() {
           <Route path="orders/new" element={guarded('/orders', OrderBuilder)} />
           <Route path="orders/:id" element={guarded('/orders', OrderDetail)} />
           <Route path="orders/:id/edit" element={guarded('/orders', OrderBuilder)} />
-          <Route path="reports/:code" element={guarded('/reports', ReportViewer)} />
+          <Route path="reports/:code" element={<ReportRoute />} />
           <Route path="profile" element={<Profile />} />
           <Route path="*" element={<NotFound />} />
         </Route>
