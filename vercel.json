@@ -8,5 +8,5 @@
     { "source": "/api/:path*", "destination": "https://laundary-backend-one.vercel.app/api/:path*" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
      ]
-////hi
+
 }
