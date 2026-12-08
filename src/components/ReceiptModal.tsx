@@ -5,13 +5,15 @@ import type { ApiError } from '../types'
 import { Button } from './ui/Button'
 import { Loader } from './ui/Misc'
 import { Modal } from './ui/Modal'
+import { WhatsAppButton } from './WhatsAppButton'
 
-/** 80 mm thermal receipt (PDF from the server): preview, print, save as PDF.
+/** 80 mm thermal receipt (PDF from the server): preview, print, save as PDF, send on WhatsApp.
  *  Order receipt: pass orderId. Invoice receipt: pass collectionId. `number` is shown in the title and file name. */
 export function ReceiptModal({ orderId, collectionId, number, onClose }: { orderId?: number; collectionId?: number; number: string; onClose: () => void }) {
   const endpoint = collectionId ? `/collections/${collectionId}/receipt/` : `/orders/${orderId}/receipt/`
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [waError, setWaError] = useState('')
   const frame = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
@@ -39,9 +41,11 @@ export function ReceiptModal({ orderId, collectionId, number, onClose }: { order
     <Modal open title={heading} onClose={onClose}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Close</Button>
+        <WhatsAppButton endpoint={endpoint.replace('/receipt/', '/whatsapp/')} onError={setWaError} />
         <Button variant="secondary" icon={<Download size={16} />} disabled={!url} onClick={save}>Save PDF</Button>
         <Button icon={<Printer size={16} />} disabled={!url} onClick={print}>Print</Button>
       </>}>
+      {waError && <div className="form-error" style={{ marginBottom: 10 }}>{waError}</div>}
       {error ? <div className="form-error">{error}</div>
         : !url ? <div style={{ padding: 32 }}><Loader label="Preparing the receipt…" /></div>
         : <iframe ref={frame} className="receipt-frame" src={`${url}#toolbar=0&view=FitH`} title={heading} />}

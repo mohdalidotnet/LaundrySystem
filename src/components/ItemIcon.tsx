@@ -22,8 +22,8 @@ export function ItemIcon({ icon, name, size = 28 }: { icon?: string | null; name
 
 const PRESETS = ['👕', '👔', '👖', '👗', '🧥', '🧣', '🧦', '🧤', '🧢', '👟', '👜', '🛏️', '🧻', '🪟', '🧶', '🧸', '🦺', '🩳', '🧺', '⭐']
 
-/** Shrink a picture to at most `max` px and return it as a WEBP (or PNG) data URL – a few KB. */
-export function shrinkPicture(file: File, max = 96): Promise<string> {
+/** Shrink a picture to at most `max` px (160 px: sharp on the sale screens) and return it as a WEBP (or PNG) data URL – a few KB. */
+export function shrinkPicture(file: File, max = 160): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
@@ -48,7 +48,7 @@ export function IconInput({ value, name, onChange, disabled }: { value: string; 
   return (
     <div className="icon-input">
       <div className="icon-input-row">
-        <ItemIcon icon={value} name={name} size={44} />
+        <ItemIcon icon={value} name={name} size={56} />
         <button type="button" className="btn btn-secondary btn-sm" disabled={disabled} onClick={() => file.current?.click()}><ImagePlus size={16} /><span>Upload picture</span></button>
         {value && !disabled && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange('')} aria-label="Remove icon"><X size={16} /><span>Remove</span></button>}
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={async (e) => {

@@ -11,7 +11,7 @@ import { useLookup } from '../hooks/useLookup'
 import { http } from '../services/api'
 import { resource } from '../services/crud.service'
 import { ordersApi, pricesApi } from '../services/domain.service'
-import { guessIcon, isPicture } from '../components/ItemIcon'
+import { guessIcon, isPicture, ItemIcon } from '../components/ItemIcon'
 import type { ApiError, Option, Order, Row } from '../types'
 import { date, money, today, uuid } from '../utils/format'
 
@@ -56,6 +56,7 @@ export default function OrderBuilderPage() {
   const [bookingId, setBookingId] = useState('')
   const [deliveryOn, setDeliveryOn] = useState(today)
   const [advance, setAdvance] = useState('0')
+  const [discount, setDiscount] = useState('')
   const [tranType, setTranType] = useState('CASH')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -137,8 +138,10 @@ export default function OrderBuilderPage() {
     if (isTenantWide && !editing && !instId) return setError('Select the branch for this order.')
     const items = filled.map((l) => ({ item_id: l.item_id, service_type_id: l.service_type_id, nos: l.nos }))
     const adv = Number(advance || 0)
+    const disc = editing ? 0 : Number(discount || 0)
     if (adv < 0) return setError('Advance cannot be negative.')
-    if (adv > r2(totals.cost)) return setError('Advance cannot exceed the order total.')
+    if (disc < 0) return setError('Discount cannot be negative.')
+    if (adv + disc > r2(totals.cost)) return setError('Advance + discount cannot exceed the order total.')
     setSaving(true)
     try {
       const saved = editing
@@ -146,7 +149,7 @@ export default function OrderBuilderPage() {
         : await http.post<Order>('/orders/', {
           customer_id: customer.value, tenant_id: isSuper ? tenantId : undefined, inst_id: instId ? Number(instId) : undefined,
           booking_id: bookingId ? Number(bookingId) : null, service_mode: mode, delivery_on: deliveryOn || null,
-          idempotency_key: idem, items, payment: adv > 0 ? { amount: adv, tran_type: tranType } : null,
+          idempotency_key: idem, items, payment: adv > 0 || disc > 0 ? { amount: adv, discount: disc, tran_type: tranType } : null,
         })
       toast.success(editing ? 'Order updated' : 'Order created', `${saved.order_no} · ${money(saved.total_due)}`)
       navigate(`/orders/${saved.order_id}?receipt=1`, { replace: true })
@@ -206,9 +209,10 @@ export default function OrderBuilderPage() {
           : (
             <div className="service-chips" role="radiogroup" aria-label="Service type">
               {services.map((sv) => (
-                <label key={sv.service_type_id} className={`service-chip ${serviceId === sv.service_type_id ? 'on' : ''}`}>
+                <label key={sv.service_type_id} className={`service-chip ${serviceId === sv.service_type_id ? 'on' : ''}`}
+                  title={[sv.service_type_name, sv.service_local_name].filter(Boolean).join(' · ')}>
                   <input type="radio" name="service_type" checked={serviceId === sv.service_type_id} onChange={() => selectService(sv.service_type_id)} />
-                  <b>{sv.service_type_name}</b>{sv.service_local_name && <span dir="auto"> · {sv.service_local_name}</span>}
+                  <b>{sv.service_type_name}</b>
                 </label>
               ))}
             </div>
@@ -222,11 +226,15 @@ export default function OrderBuilderPage() {
             const lost = value && !choices.some((c) => c.value === value)
             return (
               <div key={l.key} className="ol-row">
+                <div className="ol-item-cell">
+                {(() => { const it = l.item_id ? matrix?.items.find((i) => i.item_id === l.item_id) : undefined
+                  return it ? <ItemIcon icon={it.icon} name={it.item_name} size={40} /> : <span className="ol-icon-blank" aria-hidden /> })()}
                 <select className={`select ol-item ${lost ? 'invalid' : ''}`} aria-label="Item" value={value} disabled={!serviceId} onChange={(e) => chooseItem(l.key, e.target.value)}>
                   <option value="">{serviceId ? 'Choose an item' : 'Choose a service type first'}</option>
                   {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                   {lost && <option value={value}>{matrix?.items.find((i) => i.item_id === l.item_id)?.item_name ?? 'Item'} (no price for this service)</option>}
                 </select>
+                </div>
                 <label className="ol-cell"><span className="ol-cap">Rate</span>
                   <input className="input" readOnly tabIndex={-1} placeholder="Rate" value={p ? money(p.rate, false) : ''} aria-label="Rate" title="Rate from the price list" /></label>
                 <label className="ol-cell"><span className="ol-cap">Qty</span>
@@ -249,7 +257,7 @@ export default function OrderBuilderPage() {
             <b className="mono">{money(totals.base + totals.adj, false)}</b>
             {totals.tax > 0 && <small>+ tax {money(totals.tax, false)} = <b>{money(totals.cost)}</b></small>}
             {editing && order && Number(order.advance) > 0 && <small>Already paid {money(order.advance)} · balance {money(r2(totals.cost - Number(order.advance)))}</small>}
-            {!editing && Number(advance) > 0 && <small>Advance {money(Number(advance))} · balance <b>{money(r2(totals.cost - Number(advance)))}</b></small>}
+            {!editing && (Number(advance) > 0 || Number(discount) > 0) && <small>{Number(discount) > 0 && <>Discount {money(Number(discount))} · </>}Advance {money(Number(advance || 0))} · balance <b>{money(r2(totals.cost - Number(advance || 0) - Number(discount || 0)))}</b></small>}
           </div>
           <Button icon={<Save size={16} />} loading={saving} onClick={submit}>{editing ? 'Save changes' : 'Save order'}</Button>
         </div>
@@ -258,6 +266,8 @@ export default function OrderBuilderPage() {
           {!editing && <>
             <div className="field"><label>Advance collected</label>
               <input type="number" min="0" step="0.01" className="input" value={advance} onChange={(e) => setAdvance(e.target.value)} onFocus={(e) => e.target.select()} /></div>
+            <div className="field"><label>Discount</label>
+              <input type="number" min="0" step="0.01" className="input" placeholder="0.00" value={discount} onChange={(e) => setDiscount(e.target.value)} onFocus={(e) => e.target.select()} /></div>
             <div className="field"><label>Method</label>
               <select className="select" value={tranType} onChange={(e) => setTranType(e.target.value)}>{['CASH', 'CARD', 'FARWAN', 'CHEQUE'].map((t) => <option key={t}>{t}</option>)}</select></div>
           </>}

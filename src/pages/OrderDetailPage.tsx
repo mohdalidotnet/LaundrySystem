@@ -21,6 +21,7 @@ const EDITABLE = ['COLLECTED_TAGGED', 'RECEIVED', 'WASHING']
 
 function CollectModal({ order, onClose, onDone }: { order: Order; onClose: () => void; onDone: (o: Order) => void }) {
   const [amount, setAmount] = useState(String(order.balance))
+  const [discount, setDiscount] = useState('')
   const [tran, setTran] = useState('CASH')
   const [ref, setRef] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,20 +36,28 @@ function CollectModal({ order, onClose, onDone }: { order: Order; onClose: () =>
       catch (e) { setErr((e as ApiError).message) } finally { setBusy(false) }
       return
     }
-    const n = Number(amount)
-    if (!(n > 0)) return setErr('Enter an amount greater than zero.')
-    if (n > Number(order.balance)) return setErr(`Amount exceeds the balance of ${money(order.balance)}.`)
+    const n = Number(amount || 0)
+    const d = Number(discount || 0)
+    if (n < 0 || d < 0) return setErr('Amount and discount cannot be negative.')
+    if (!(n + d > 0)) return setErr('Enter an amount or a discount.')
+    if (n + d > Number(order.balance) + 0.001) return setErr(`Amount + discount exceed the balance of ${money(order.balance)}.`)
     setBusy(true)
-    try { onDone(await ordersApi.collect(order.order_id, { amount: n, tran_type: tran, tran_ref: ref || undefined, idempotency_key: key })) }
+    try { onDone(await ordersApi.collect(order.order_id, { amount: n, discount: d, tran_type: tran, tran_ref: ref || undefined, idempotency_key: key })) }
     catch (e) { setErr((e as ApiError).message) } finally { setBusy(false) }
   }
   return (
     <Modal open title={`Collect payment · ${order.order_no}`} onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="success" loading={busy} onClick={submit}>{credit ? `Put ${money(order.balance)} on credit` : `Collect ${money(Number(amount) || 0)}`}</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="success" loading={busy} onClick={submit}>{credit ? `Put ${money(order.balance)} on credit` : `Collect ${money(Number(amount) || 0)}${Number(discount) > 0 ? ` + discount ${money(Number(discount))}` : ''}`}</Button></>}>
       {err && <div className="form-error">{err}</div>}
       <div className="hero" style={{ padding: 18, marginBottom: 18 }}><div style={{ position: 'relative', zIndex: 1 }}><div style={{ opacity: .85 }}>Balance due</div><h2 className="mono">{money(order.balance)}</h2></div></div>
       <div className="form-grid">
         <div className="field"><label>Amount<span className="req">*</span></label><input className="input" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></div>
+        {!credit && <div className="field"><label>Discount</label><input className="input" type="number" min="0" step="0.01" placeholder="0.00" value={discount}
+          onChange={(e) => {
+            // the discount lowers what is left to collect: keep amount + discount = balance
+            const d = e.target.value; setDiscount(d)
+            setAmount(String(Math.max(0, Math.round((Number(order.balance) - Number(d || 0)) * 100) / 100)))
+          }} /></div>}
         <div className="field"><label>Mode</label><select className="select" value={tran} onChange={(e) => setTran(e.target.value)}>{['CASH', 'CARD', 'FARWAN', 'CHEQUE', ...((order as Order & { credit_invoice?: unknown }).credit_invoice ? [] : ['CREDIT'])].map((t) => <option key={t}>{t}</option>)}</select></div>
         {credit && <div className="field full"><small>The customer pays later: the balance goes on their account as a credit invoice, collected on Customer collection.</small></div>}
         <div className="field full"><label>Reference</label><input className="input" placeholder="Farwan ref / card slip no." value={ref} onChange={(e) => setRef(e.target.value)} /></div>
@@ -191,8 +200,16 @@ export default function OrderDetailPage() {
               <div><span className="muted">Service adj.</span><span className="mono">{money(order.service_amount)}</span></div>
               <div><span className="muted">Tax</span><span className="mono">{money(order.tax_amount)}</span></div>
               <div className="grand"><span>Total</span><span className="mono">{money(order.total_due)}</span></div>
+              {(() => { const d = (order.collections ?? []).filter((c) => c.active).reduce((s, c) => s + Number(c.discount_amount || 0), 0)
+                return d > 0 ? <div><span className="muted">Discount</span><span className="mono">{money(d)}</span></div> : null })()}
               <div><span className="muted">Paid</span><span className="mono" style={{ color: 'var(--success-text)' }}>{money(order.advance)}</span></div>
               <div><b>Balance</b><b className="mono" style={{ color: Number(order.balance) > 0 ? 'var(--danger-text)' : 'var(--success-text)' }}>{money(order.balance)}</b></div>
+              {order.status !== 'CANCELLED' && !!order.previous_unpaid?.count && <>
+                <div title={order.previous_unpaid.orders.map((p) => `${p.order_no}: ${money(p.balance)}`).join(', ')}>
+                  <span className="muted">Previous balance ({order.previous_unpaid.count} order{order.previous_unpaid.count === 1 ? '' : 's'})</span>
+                  <span className="mono" style={{ color: 'var(--danger-text)' }}>{money(order.previous_unpaid.total)}</span></div>
+                <div className="grand"><span>Total outstanding</span><span className="mono">{money(Math.max(Number(order.balance), 0) + Number(order.previous_unpaid.total))}</span></div>
+              </>}
             </div>
           </div>
         </div>
@@ -203,7 +220,7 @@ export default function OrderDetailPage() {
           <div className="card-head"><h3>Payments</h3></div>
           {order.collections?.length ? order.collections.map((c) => (
             <div key={c.collection_id} className="list-row" style={{ opacity: c.active ? 1 : 0.5 }}>
-              <div><div className="cell-title">{c.receipt_no}</div><div className="cell-sub">{dateTime(c.collected_date)} · {c.tran_type}{!c.active && ' · void'}</div></div>
+              <div><div className="cell-title">{c.receipt_no}</div><div className="cell-sub">{dateTime(c.collected_date)} · {c.tran_type}{Number(c.discount_amount) > 0 && ` · discount ${money(c.discount_amount)}`}{!c.active && ' · void'}</div></div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <b className="mono">{money(c.collected_amount)}</b>
                 <Button size="sm" variant="ghost" iconOnly icon={<Printer size={15} />} title="Invoice receipt" aria-label={`Print receipt ${c.receipt_no}`}

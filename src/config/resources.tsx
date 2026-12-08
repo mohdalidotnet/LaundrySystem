@@ -62,7 +62,7 @@ export const itemsConfig: ResourceConfig = {
   screen: '/catalog', scope: 'tenant', defaultOrdering: 'show_order', label: (r) => r.item_name, searchPlaceholder: 'Search code or name…',
   columns: [
     { key: 'show_order', header: 'Order', align: 'right', sortKey: 'show_order' },
-    { key: 'icon', header: '', render: (r) => <ItemIcon icon={r.icon} name={r.item_name} size={28} /> },
+    { key: 'icon', header: '', render: (r) => <ItemIcon icon={r.icon} name={r.item_name} size={34} /> },
     { key: 'item_code', header: 'Code', sortKey: 'item_code', render: (r) => <span className="badge b-slate plain mono">{r.item_code}</span> },
     { key: 'item_name', header: 'Item', primary: true, sortKey: 'item_name', render: (r) => title(r.item_name, r.local_name) },
     { key: 'cost', header: 'Cost', align: 'right', sortKey: 'cost', render: (r) => money(r.cost) },
@@ -75,7 +75,7 @@ export const itemsConfig: ResourceConfig = {
     { name: 'local_name', label: 'Local name', placeholder: 'e.g. Arabic name',
       suggest: { label: 'Auto local name', from: 'item_name', get: async (name) => (await http.post<Record<string, string>>('/items/local-names/', { names: [name] }))[name] ?? '' } },
     { name: 'show_order', label: 'Show order', type: 'number', min: 0, help: 'Order on the sale screen (lowest first); empty = at the end' },
-    { name: 'icon', label: 'Icon', type: 'icon', nameFrom: 'item_name', help: 'Pick an emoji or upload a small picture (shrunk to 96 px)' },
+    { name: 'icon', label: 'Icon', type: 'icon', nameFrom: 'item_name', help: 'Pick an emoji or upload a small picture (shrunk to 160 px)' },
     { name: 'cost', label: 'Cost', type: 'decimal', required: true, min: 0, defaultValue: 0 },
     { name: 'tax_percent', label: 'Tax %', type: 'decimal', required: true, min: 0, max: 100, defaultValue: 0 },
     active,
@@ -105,7 +105,9 @@ function FillLocalNames({ reload }: { reload: () => void }) {
 export const serviceTypesConfig: ResourceConfig = {
   title: 'Service types', singular: 'Service type', subtitle: 'Wash, iron, dry-clean… with surcharge or discount',
   endpoint: 'service-types', idKey: 'service_type_id', screen: '/catalog', scope: 'tenant', label: (r) => r.service_type_name,
+  defaultOrdering: 'show_order',
   columns: [
+    { key: 'show_order', header: 'Order', align: 'right', sortKey: 'show_order' },
     { key: 'service_type_name', header: 'Service', primary: true, sortKey: 'service_type_name', render: (r) => title(r.service_type_name, r.service_local_name) },
     { key: 'extra_percent', header: 'Extra %', align: 'right', render: (r) => `+${num(r.extra_percent, 2)}%` },
     { key: 'reduction_percent', header: 'Reduction %', align: 'right', render: (r) => `−${num(r.reduction_percent, 2)}%` },
@@ -114,6 +116,7 @@ export const serviceTypesConfig: ResourceConfig = {
   fields: [
     { name: 'service_type_name', label: 'Service name', required: true, maxLength: 100 },
     { name: 'service_local_name', label: 'Local name' },
+    { name: 'show_order', label: 'Show order', type: 'number', min: 0, help: 'Order of the services on the sale and price screens (lowest first); empty = at the end' },
     { name: 'extra_percent', label: 'Extra charge %', type: 'decimal', min: 0, max: 100, required: true, defaultValue: 0, help: 'Added on top of the item rate' },
     { name: 'reduction_percent', label: 'Reduction %', type: 'decimal', min: 0, max: 100, required: true, defaultValue: 0, help: 'Discount on the item rate' },
     active,

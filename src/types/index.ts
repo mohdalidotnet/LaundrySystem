@@ -106,6 +106,8 @@ export interface Collection {
   customer_id: ID
   customer_name: string | null
   collected_amount: number
+  /** discount given with this payment (customer_collection.discount_amount) */
+  discount_amount?: number
   receipt_no: string
   tran_type: string
   tran_ref: string | null
@@ -150,6 +152,8 @@ export interface Order {
   total_due: number
   advance: number
   balance: number
+  /** the customer's earlier unpaid orders (order detail only) */
+  previous_unpaid?: { count: number; total: number; orders: { order_id: ID; order_no: string; order_date: string; balance: number }[] }
   payment_status: 'UNPAID' | 'PARTIAL' | 'PAID'
   status: string
   delivery_on: string | null

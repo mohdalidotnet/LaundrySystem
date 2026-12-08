@@ -21,6 +21,7 @@ export const collectionsConfig: ResourceConfig = {
     { key: 'customer_name', header: 'Customer' },
     { key: 'tran_type', header: 'Mode', render: (r) => <Badge value={r.tran_type} plain /> },
     { key: 'tran_ref', header: 'Reference', hideOnMobile: true },
+    { key: 'discount_amount', header: 'Discount', align: 'right', render: (r) => (Number(r.discount_amount) > 0 ? <span className="mono">{money(r.discount_amount)}</span> : '—') },
     { key: 'collected_amount', header: 'Amount', align: 'right', sortKey: 'collected_amount', render: (r) => <b className="mono">{money(r.collected_amount)}</b> },
     { key: 'active', header: 'Status', render: (r) => <span className={`badge ${r.active ? 'b-green' : 'b-slate'}`}>{r.active ? 'Valid' : 'Void'}</span> },
   ],

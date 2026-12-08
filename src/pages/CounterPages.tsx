@@ -102,6 +102,7 @@ function CollectCreditModal({ customer, onClose, onDone }: { customer: Option; o
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
   const [picked, setPicked] = useState<Set<string | number>>(new Set())
   const [amount, setAmount] = useState('')
+  const [discount, setDiscount] = useState('')
   const [mode, setMode] = useState('CASH')
   const [ref, setRef] = useState('')
   const [busy, setBusy] = useState(false)
@@ -122,29 +123,32 @@ function CollectCreditModal({ customer, onClose, onDone }: { customer: Option; o
   const pick = (next: Set<string | number>) => {
     setPicked(next)
     const sel = (invoices ?? []).filter((i) => !next.size || next.has(i.invoice_id))
-    setAmount(String(r2(sel.reduce((t, i) => t + Number(i.balance), 0))))
+    setAmount(String(Math.max(0, r2(sel.reduce((t, i) => t + Number(i.balance), 0) - Number(discount || 0)))))
   }
 
   const submit = async () => {
-    const n = Number(amount)
-    if (!(n > 0)) return setError('Enter the amount received.')
-    if (n > due) return setError(`Only ${money(due)} is due on the chosen invoices.`)
+    const n = Number(amount || 0)
+    const d = Number(discount || 0)
+    if (n < 0 || d < 0) return setError('Amount and discount cannot be negative.')
+    if (!(n + d > 0)) return setError('Enter the amount received or a discount.')
+    if (n + d > due + 0.001) return setError(`Only ${money(due)} is due on the chosen invoices.`)
     setBusy(true); setError('')
     try {
       const r = await http.post<{ collections: Row[] }>('/customer-invoices/collect/', {
-        customer_id: Number(customer.value), amount: n, tran_type: mode, tran_ref: ref.trim() || null,
+        customer_id: Number(customer.value), amount: n, discount: d, tran_type: mode, tran_ref: ref.trim() || null,
         invoice_ids: [...picked].map(Number), idempotency_key: idem })
       setReceipts(r.collections)
-      toast.success(`Collected ${money(n)}`, name)
+      toast.success(`Collected ${money(n)}${d > 0 ? ` · discount ${money(d)}` : ''}`, name)
     } catch (e) { setError((e as ApiError).message) } finally { setBusy(false) }
   }
 
   if (receipts) {
     return (
       <Modal open title={`Payment received · ${name}`} onClose={onDone} footer={<Button onClick={onDone}>Done</Button>}>
-        <div className="hero" style={{ padding: 18, marginBottom: 18 }}><div style={{ position: 'relative', zIndex: 1 }}><div style={{ opacity: .85 }}>{mode}</div><h2 className="mono">{money(amount)}</h2></div></div>
+        <div className="hero" style={{ padding: 18, marginBottom: 18 }}><div style={{ position: 'relative', zIndex: 1 }}><div style={{ opacity: .85 }}>{mode}{Number(discount) > 0 && ` · discount ${money(Number(discount))}`}</div><h2 className="mono">{money(Number(amount) || 0)}</h2></div></div>
         <DataGrid<Row> rows={receipts} rowKey={(c) => c.collection_id}
           columns={[{ key: 'receipt_no', header: 'Receipt', primary: true }, { key: 'order_no', header: 'Order' },
+            { key: 'discount_amount', header: 'Discount', align: 'right', render: (c) => (Number(c.discount_amount) > 0 ? money(c.discount_amount) : '—') },
             { key: 'collected_amount', header: 'Amount', align: 'right', render: (c) => money(c.collected_amount) }]}
           actions={(c) => <Button size="sm" variant="ghost" icon={<Printer size={15} />} onClick={() => setPrinting(c)}>Print</Button>} />
         {printing && <ReceiptModal collectionId={Number(printing.collection_id)} number={String(printing.receipt_no)} onClose={() => setPrinting(null)} />}
@@ -155,7 +159,7 @@ function CollectCreditModal({ customer, onClose, onDone }: { customer: Option; o
   return (
     <Modal open size="lg" title={`Customer collection · ${customer.label}`} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
-        {canCollect && !!invoices?.length && <Button variant="success" loading={busy} onClick={submit} icon={<HandCoins size={16} />}>Collect {money(Number(amount) || 0)}</Button>}</>}>
+        {canCollect && !!invoices?.length && <Button variant="success" loading={busy} onClick={submit} icon={<HandCoins size={16} />}>Collect {money(Number(amount) || 0)}{Number(discount) > 0 && ` + discount ${money(Number(discount))}`}</Button>}</>}>
       {error && <div className="form-error">{error}</div>}
       {invoices === null ? <div className="muted">Loading invoices…</div> : !invoices.length
         ? <EmptyState icon={<ReceiptText size={24} />} title="No credit due" message="This customer has no open credit invoices." /> : (
@@ -172,6 +176,12 @@ function CollectCreditModal({ customer, onClose, onDone }: { customer: Option; o
           <div className="form-grid" style={{ marginTop: 16 }}>
             <div className="field"><label>Amount received (due {money(due)})<span className="req">*</span></label>
               <input className="input" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+            <div className="field"><label>Discount</label>
+              <input className="input" type="number" min="0" step="0.01" placeholder="0.00" value={discount} onChange={(e) => {
+                // the discount lowers what is left to collect: amount = due − discount
+                const d = e.target.value; setDiscount(d)
+                setAmount(String(Math.max(0, r2(due - Number(d || 0)))))
+              }} /></div>
             <div className="field"><label>Mode</label>
               <select className="select" value={mode} onChange={(e) => setMode(e.target.value)}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select></div>
             {mode !== 'CASH' && <div className="field full"><label>Reference</label>

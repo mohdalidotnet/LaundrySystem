@@ -9,7 +9,7 @@ export const ordersApi = {
   bulkStatus: (order_ids: number[], status: string, note?: string) =>
     http.post<{ status: string; updated: { order_id: number; order_no: string }[]; failed: { order_id: number; order_no: string | null; error: string }[] }>(
       '/orders/bulk-status/', { order_ids, status, note }),
-  collect: (id: number, body: { amount: number; tran_type: string; tran_ref?: string; idempotency_key?: string }) =>
+  collect: (id: number, body: { amount: number; discount?: number; tran_type: string; tran_ref?: string; idempotency_key?: string }) =>
     http.post<Order>(`/orders/${id}/collect/`, body),
   updateItems: (id: number, items: Row[], delivery_on?: string | null) =>
     http.put<Order>(`/orders/${id}/items/`, { items, delivery_on }),
