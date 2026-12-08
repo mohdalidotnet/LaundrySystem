@@ -70,7 +70,7 @@ export const itemsConfig: ResourceConfig = {
     activeCol,
   ],
   fields: [
-    { name: 'item_code', label: 'Item code', required: true, maxLength: 20, uppercase: true, readOnlyOnEdit: true },
+    { name: 'item_code', label: 'Item code', maxLength: 20, uppercase: true, readOnlyOnEdit: true, placeholder: 'Auto', help: 'Leave empty: numbered automatically' },
     { name: 'item_name', label: 'Item name', required: true, maxLength: 100 },
     { name: 'local_name', label: 'Local name', placeholder: 'e.g. Arabic name',
       suggest: { label: 'Auto local name', from: 'item_name', get: async (name) => (await http.post<Record<string, string>>('/items/local-names/', { names: [name] }))[name] ?? '' } },
