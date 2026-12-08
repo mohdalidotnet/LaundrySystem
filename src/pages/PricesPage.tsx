@@ -1,5 +1,6 @@
 import { RotateCcw, Save, Search, Tags } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ItemIcon } from '../components/ItemIcon'
 import { Button } from '../components/ui/Button'
 import { EmptyState, Loader, PageHeader } from '../components/ui/Misc'
 import { useAuth } from '../contexts/AuthContext'
@@ -79,7 +80,7 @@ export default function PricesPage() {
             <div className="price-cards">
               {items.map((i) => (
                 <div key={i.item_id} className="price-card">
-                  <div className="price-card-head"><div className="cell-title">{i.item_name}</div><div className="cell-sub">{itemSub(i)}</div></div>
+                  <div className="price-card-head"><div className="cell-title"><ItemIcon icon={i.icon} name={i.item_name} size={22} /> {i.item_name}</div><div className="cell-sub">{itemSub(i)}</div></div>
                   <div className="price-card-grid">
                     {data.services.map((s) => {
                       const key = `${i.item_id}-${s.service_type_id}`
@@ -96,7 +97,7 @@ export default function PricesPage() {
                 <th key={s.service_type_id}>{s.service_type_name}{adj(s) && <div className="cell-sub">{adj(s)}</div>}</th>))}</tr></thead>
               <tbody>{items.map((i) => (
                 <tr key={i.item_id}>
-                  <td><div className="cell-title">{i.item_name}</div><div className="cell-sub">{itemSub(i)}</div></td>
+                  <td><div className="cell-title"><ItemIcon icon={i.icon} name={i.item_name} size={22} /> {i.item_name}</div><div className="cell-sub">{itemSub(i)}</div></td>
                   {data.services.map((s) => { const key = `${i.item_id}-${s.service_type_id}`; return <td key={key}>{cell(key)}</td> })}
                 </tr>))}
               </tbody>

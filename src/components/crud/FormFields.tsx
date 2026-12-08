@@ -4,6 +4,7 @@ import { useLookup } from '../../hooks/useLookup'
 import { http } from '../../services/api'
 import type { Option, Row } from '../../types'
 import { CustomerPicker } from '../CustomerPicker'
+import { IconInput } from '../ItemIcon'
 import { DateInput } from '../ui/DateInput'
 import type { FieldDef } from './types'
 
@@ -85,12 +86,43 @@ function CustomerInput({ field, control, setValue, invalid, disabled, row }: Pro
   )
 }
 
+/** "Auto …" button under a field: fills it from another field (e.g. local name from the item name). */
+function SuggestButton({ field, control, setValue, disabled }: Props & { disabled: boolean }) {
+  const s = field.suggest!
+  const source = useWatch({ control, name: s.from }) as string | undefined
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return (
+    <span className="suggest-row">
+      <button type="button" className="btn btn-ghost btn-sm" disabled={disabled || busy || !String(source ?? '').trim()}
+        onClick={async () => {
+          setBusy(true); setError('')
+          try {
+            const v = await s.get(String(source).trim())
+            if (v) setValue(field.name, v, { shouldDirty: true, shouldValidate: true })
+            else setError('No suggestion for this name')
+          } catch (e) { setError((e as { message?: string }).message ?? 'Could not suggest') } finally { setBusy(false) }
+        }}>{busy ? 'Working…' : s.label}</button>
+      {error && <span className="field-error">{error}</span>}
+    </span>
+  )
+}
+
+function IconField({ field, control, disabled }: Props & { disabled: boolean }) {
+  const name = useWatch({ control, name: field.nameFrom ?? '__none' }) as string | undefined
+  return (
+    <Controller name={field.name} control={control} render={({ field: rf }) => (
+      <IconInput value={(rf.value as string) ?? ''} name={name} disabled={disabled} onChange={rf.onChange} />
+    )} />
+  )
+}
+
 export function FormField(props: Props) {
   const { field: f, register, errors, mode } = props
   const err = errors[f.name]?.message as string | undefined
   const disabled = mode === 'edit' && !!f.readOnlyOnEdit
   const cls = (base: string) => `${base} ${err ? 'invalid' : ''}`
-  const full = f.full || f.type === 'textarea' || f.type === 'customer'
+  const full = f.full || f.type === 'textarea' || f.type === 'customer' || f.type === 'icon'
 
   let input
   switch (f.type) {
@@ -108,6 +140,9 @@ export function FormField(props: Props) {
       break
     case 'select':
       input = <SelectInput {...props} invalid={!!err} disabled={disabled} />
+      break
+    case 'icon':
+      input = <IconField {...props} disabled={disabled} />
       break
     case 'customer':
       input = <CustomerInput {...props} invalid={!!err} disabled={disabled} />
@@ -134,6 +169,7 @@ export function FormField(props: Props) {
     <div className={`field ${full ? 'full' : ''}`}>
       <label htmlFor={f.name}>{f.label}{f.required && <span className="req">*</span>}</label>
       {input}
+      {f.suggest && <SuggestButton {...props} disabled={disabled} />}
       {err ? <span className="field-error">{err}</span> : f.help && <span className="field-help">{f.help}</span>}
     </div>
   )

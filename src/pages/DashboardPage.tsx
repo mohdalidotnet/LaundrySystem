@@ -49,7 +49,7 @@ export default function DashboardPage() {
 
       <div className="grid grid-4 kpis" style={{ marginBottom: 16 }}>
         <StatCard label="Orders today" value={num(k.orders_today)} sub={`Billed ${money(k.billed_today)}`} icon={<ClipboardList size={20} />} tone="tone-brand" />
-        <StatCard label="Collected today" value={money(k.collected_today)} sub="Cash, UPI, card…" icon={<Wallet size={20} />} tone="tone-green" />
+        <StatCard label="Collected today" value={money(k.collected_today)} sub="Cash, card, Farwan…" icon={<Wallet size={20} />} tone="tone-green" />
         <StatCard label="Outstanding" value={money(k.outstanding_balance)} sub="Unpaid balances" icon={<Coins size={20} />} tone="tone-amber" />
         {k.active_customers !== null
           ? <StatCard label="Customers" value={num(k.active_customers)} sub={`${k.pending_pickups} pickups pending`} icon={<Users size={20} />} tone="tone-violet" />

@@ -7,7 +7,7 @@ const TONES: Record<string, string> = {
   PENDING: 'b-amber', OUT_FOR_DELIVERY: 'b-violet', FAILED: 'b-red',
   ACTIVE: 'b-green', INACTIVE: 'b-slate', LOCKED: 'b-red',
   IN: 'b-green', OUT: 'b-amber',
-  CASH: 'b-green', UPI: 'b-violet', CARD: 'b-blue', BANK: 'b-cyan', CHEQUE: 'b-slate',
+  CASH: 'b-green', FARWAN: 'b-violet', CARD: 'b-blue', CREDIT: 'b-amber', CHEQUE: 'b-slate', UPI: 'b-violet', BANK: 'b-cyan',
   CREATE: 'b-green', UPDATE: 'b-blue', DELETE: 'b-red', STATUS: 'b-violet', COLLECT: 'b-cyan', PAY: 'b-amber', SAVE: 'b-blue', LOGIN: 'b-slate',
 }
 export const tone = (status: string | null | undefined) => TONES[status ?? ''] ?? 'b-slate'

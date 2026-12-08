@@ -7,7 +7,7 @@ import { Loader } from './ui/Misc'
 import { Modal } from './ui/Modal'
 
 /** 80 mm thermal receipt (PDF from the server): preview, print, save as PDF.
- *  Order receipt: pass orderId. Payment receipt: pass collectionId. `number` is shown in the title and file name. */
+ *  Order receipt: pass orderId. Invoice receipt: pass collectionId. `number` is shown in the title and file name. */
 export function ReceiptModal({ orderId, collectionId, number, onClose }: { orderId?: number; collectionId?: number; number: string; onClose: () => void }) {
   const endpoint = collectionId ? `/collections/${collectionId}/receipt/` : `/orders/${orderId}/receipt/`
   const [url, setUrl] = useState<string | null>(null)
@@ -22,8 +22,8 @@ export function ReceiptModal({ orderId, collectionId, number, onClose }: { order
     return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [endpoint])
 
-  const fileName = `${collectionId ? 'payment' : 'receipt'}_${number}.pdf`
-  const heading = `${collectionId ? 'Payment receipt' : 'Receipt'} · ${number}`
+  const fileName = `${collectionId ? 'invoice_receipt' : 'receipt'}_${number}.pdf`
+  const heading = `${collectionId ? 'Invoice receipt' : 'Receipt'} · ${number}`
   const save = () => {
     if (!url) return
     const a = document.createElement('a')

@@ -1,6 +1,7 @@
 import { ChevronDown, KeyRound, LogOut, Menu, Moon, Sun, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { PickupReminders } from '../components/PickupReminders'
 import { BOTTOM_NAV, iconFor } from '../config/navigation'
 import { PDF_REPORTS } from '../config/reports'
 import { useAuth } from '../contexts/AuthContext'
@@ -107,6 +108,7 @@ export function AppLayout() {
           <button className="icon-btn" onClick={toggle} aria-label="Toggle theme" title="Toggle theme">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
           <UserMenu />
         </header>
+        <PickupReminders />
         <main className="content"><Outlet /></main>
       </div>
 

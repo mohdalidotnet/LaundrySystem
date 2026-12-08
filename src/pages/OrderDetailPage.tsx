@@ -13,7 +13,8 @@ import { useLookup } from '../hooks/useLookup'
 import { http } from '../services/api'
 import { ordersApi } from '../services/domain.service'
 import type { ApiError, Order, OrderLine } from '../types'
-import { date, dateTime, money, num, titleCase, uuid } from '../utils/format'
+import { date, dateTime, money, num, titleCase, today, uuid } from '../utils/format'
+import { DateInput } from '../components/ui/DateInput'
 import { flowIndex, ORDER_FLOW, ORDER_STATUS_LABEL } from '../utils/status'
 
 const EDITABLE = ['COLLECTED_TAGGED', 'RECEIVED', 'WASHING']
@@ -25,7 +26,15 @@ function CollectModal({ order, onClose, onDone }: { order: Order; onClose: () =>
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [key] = useState(uuid)
+  const credit = tran === 'CREDIT'
   const submit = async () => {
+    if (credit) {
+      // the customer pays later: the balance goes on their account (collected on Customer collection)
+      setBusy(true)
+      try { onDone(await http.post<Order>(`/orders/${order.order_id}/credit/`, {})) }
+      catch (e) { setErr((e as ApiError).message) } finally { setBusy(false) }
+      return
+    }
     const n = Number(amount)
     if (!(n > 0)) return setErr('Enter an amount greater than zero.')
     if (n > Number(order.balance)) return setErr(`Amount exceeds the balance of ${money(order.balance)}.`)
@@ -35,13 +44,14 @@ function CollectModal({ order, onClose, onDone }: { order: Order; onClose: () =>
   }
   return (
     <Modal open title={`Collect payment · ${order.order_no}`} onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="success" loading={busy} onClick={submit}>Collect {money(Number(amount) || 0)}</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="success" loading={busy} onClick={submit}>{credit ? `Put ${money(order.balance)} on credit` : `Collect ${money(Number(amount) || 0)}`}</Button></>}>
       {err && <div className="form-error">{err}</div>}
       <div className="hero" style={{ padding: 18, marginBottom: 18 }}><div style={{ position: 'relative', zIndex: 1 }}><div style={{ opacity: .85 }}>Balance due</div><h2 className="mono">{money(order.balance)}</h2></div></div>
       <div className="form-grid">
         <div className="field"><label>Amount<span className="req">*</span></label><input className="input" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></div>
-        <div className="field"><label>Mode</label><select className="select" value={tran} onChange={(e) => setTran(e.target.value)}>{['CASH', 'UPI', 'CARD', 'BANK', 'CHEQUE'].map((t) => <option key={t}>{t}</option>)}</select></div>
-        <div className="field full"><label>Reference</label><input className="input" placeholder="UPI ref / card slip no." value={ref} onChange={(e) => setRef(e.target.value)} /></div>
+        <div className="field"><label>Mode</label><select className="select" value={tran} onChange={(e) => setTran(e.target.value)}>{['CASH', 'CARD', 'FARWAN', 'CHEQUE', ...((order as Order & { credit_invoice?: unknown }).credit_invoice ? [] : ['CREDIT'])].map((t) => <option key={t}>{t}</option>)}</select></div>
+        {credit && <div className="field full"><small>The customer pays later: the balance goes on their account as a credit invoice, collected on Customer collection.</small></div>}
+        <div className="field full"><label>Reference</label><input className="input" placeholder="Farwan ref / card slip no." value={ref} onChange={(e) => setRef(e.target.value)} /></div>
       </div>
     </Modal>
   )
@@ -50,17 +60,20 @@ function CollectModal({ order, onClose, onDone }: { order: Order; onClose: () =>
 function DeliverModal({ order, onClose, onDone }: { order: Order; onClose: () => void; onDone: () => void }) {
   const drivers = useLookup('drivers')
   const vehicles = useLookup('vehicles')
-  const [form, setForm] = useState({ driver_id: '', vehicle_id: '', delivery_status: 'DELIVERED', received_by_name: '', notes: '' })
+  const [form, setForm] = useState({ driver_id: '', vehicle_id: '', delivery_status: 'DELIVERED', received_by_name: '', notes: '',
+    assigned_date: today(), assigned_time: new Date().toTimeString().slice(0, 5) })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const submit = async () => {
     if (form.delivery_status === 'DELIVERED' && !form.received_by_name.trim()) return setErr('Enter who received the order.')
+    if (form.driver_id && (!form.assigned_date || !form.assigned_time)) return setErr('Enter the assigned date and time.')
     setBusy(true)
     try {
       await http.post('/deliveries/', { order_id: order.order_id, driver_id: form.driver_id ? Number(form.driver_id) : null,
         vehicle_id: form.vehicle_id ? Number(form.vehicle_id) : null, delivery_status: form.delivery_status,
-        received_by_name: form.received_by_name || null, notes: form.notes || null })
+        received_by_name: form.received_by_name || null, notes: form.notes || null,
+        assigned_date: form.driver_id ? form.assigned_date : null, assigned_time: form.driver_id ? form.assigned_time : null })
       onDone()
     } catch (e) { setErr((e as ApiError).message) } finally { setBusy(false) }
   }
@@ -75,6 +88,10 @@ function DeliverModal({ order, onClose, onDone }: { order: Order; onClose: () =>
         <div className="field"><label>Received by{form.delivery_status === 'DELIVERED' && <span className="req">*</span>}</label><input className="input" value={form.received_by_name} onChange={(e) => set('received_by_name', e.target.value)} /></div>
         <div className="field"><label>Driver</label><select className="select" value={form.driver_id} onChange={(e) => set('driver_id', e.target.value)}><option value="">Counter handover</option>{drivers.options.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></div>
         <div className="field"><label>Vehicle</label><select className="select" value={form.vehicle_id} onChange={(e) => set('vehicle_id', e.target.value)}><option value="">—</option>{vehicles.options.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></div>
+        {form.driver_id && <>
+          <div className="field"><label>Assigned date<span className="req">*</span></label><DateInput value={form.assigned_date} onChange={(v) => set('assigned_date', v)} /></div>
+          <div className="field"><label>Assigned time<span className="req">*</span></label><input type="time" className="input" value={form.assigned_time} onChange={(e) => set('assigned_time', e.target.value)} /></div>
+        </>}
         <div className="field full"><label>Notes</label><textarea className="textarea" value={form.notes} onChange={(e) => set('notes', e.target.value)} /></div>
       </div>
     </Modal>
@@ -189,7 +206,7 @@ export default function OrderDetailPage() {
               <div><div className="cell-title">{c.receipt_no}</div><div className="cell-sub">{dateTime(c.collected_date)} · {c.tran_type}{!c.active && ' · void'}</div></div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <b className="mono">{money(c.collected_amount)}</b>
-                <Button size="sm" variant="ghost" iconOnly icon={<Printer size={15} />} title="Payment receipt" aria-label={`Print receipt ${c.receipt_no}`}
+                <Button size="sm" variant="ghost" iconOnly icon={<Printer size={15} />} title="Invoice receipt" aria-label={`Print receipt ${c.receipt_no}`}
                   onClick={() => setPayReceipt({ id: c.collection_id, no: c.receipt_no })} />
               </div>
             </div>

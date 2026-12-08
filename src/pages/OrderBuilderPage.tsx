@@ -11,10 +11,11 @@ import { useLookup } from '../hooks/useLookup'
 import { http } from '../services/api'
 import { resource } from '../services/crud.service'
 import { ordersApi, pricesApi } from '../services/domain.service'
+import { guessIcon, isPicture } from '../components/ItemIcon'
 import type { ApiError, Option, Order, Row } from '../types'
 import { date, money, today, uuid } from '../utils/format'
 
-interface MatrixItem { item_id: number; item_code: string; item_name: string; local_name: string | null; tax_percent: number }
+interface MatrixItem { item_id: number; item_code: string; item_name: string; local_name: string | null; tax_percent: number; icon?: string | null; show_order?: number }
 interface MatrixService { service_type_id: number; service_type_name: string; service_local_name: string | null; extra_percent: number; reduction_percent: number }
 interface Matrix { items: MatrixItem[]; services: MatrixService[]; rates: Record<string, { rate: number; active: boolean }> }
 /** One row of the item grid; item/service stay empty until chosen. */
@@ -105,7 +106,7 @@ export default function OrderBuilderPage() {
     if (!matrix || !serviceId) return []
     return matrix.items
       .filter((i) => matrix.rates[`${i.item_id}-${serviceId}`]?.active)
-      .map((i) => ({ value: `${i.item_id}-${serviceId}`, label: `${withLocal(i.item_name, i.local_name)} — ${money(matrix.rates[`${i.item_id}-${serviceId}`].rate, false)}` }))
+      .map((i) => ({ value: `${i.item_id}-${serviceId}`, label: `${isPicture(i.icon) ? '' : `${i.icon || guessIcon(i.item_name)} `}${withLocal(i.item_name, i.local_name)} — ${money(matrix.rates[`${i.item_id}-${serviceId}`].rate, false)}` }))
   }, [matrix, serviceId])
 
   const filled: FilledLine[] = lines.filter((l) => l.item_id && l.service_type_id)
@@ -258,7 +259,7 @@ export default function OrderBuilderPage() {
             <div className="field"><label>Advance collected</label>
               <input type="number" min="0" step="0.01" className="input" value={advance} onChange={(e) => setAdvance(e.target.value)} onFocus={(e) => e.target.select()} /></div>
             <div className="field"><label>Method</label>
-              <select className="select" value={tranType} onChange={(e) => setTranType(e.target.value)}>{['CASH', 'UPI', 'CARD', 'BANK'].map((t) => <option key={t}>{t}</option>)}</select></div>
+              <select className="select" value={tranType} onChange={(e) => setTranType(e.target.value)}>{['CASH', 'CARD', 'FARWAN', 'CHEQUE'].map((t) => <option key={t}>{t}</option>)}</select></div>
           </>}
           <div className="field"><label>Delivery on</label><DateInput value={deliveryOn} onChange={setDeliveryOn} /></div>
         </div>

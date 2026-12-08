@@ -122,6 +122,7 @@ export function CrudPage({ config, embedded = false }: { config: ResourceConfig;
               <option value="">Any status</option><option value="true">Active</option><option value="false">Inactive</option>
             </select>
           )}
+          {config.toolbar?.(() => void list.reload())}
           <Button variant="secondary" iconOnly onClick={() => list.reload()} aria-label="Refresh" icon={<RefreshCw size={16} />} />
         </div>
         {config.chips && (

@@ -9,6 +9,7 @@ const page = (f: () => Promise<{ default: ComponentType }>) => lazy(f)
 const named = <K extends string>(f: () => Promise<Record<K, ComponentType>>, key: K) => lazy(() => f().then((m) => ({ default: m[key] })))
 const simple = () => import('../pages/SimplePages')
 const fleet = () => import('../pages/FleetPages')
+const counter = () => import('../pages/CounterPages')
 
 /** ui_path (admn_screen_path_settings) → page. The menu itself comes from the API, so only screens the role can view are shown. */
 const SCREENS: Record<string, LazyExoticComponent<ComponentType>> = {
@@ -22,6 +23,8 @@ const SCREENS: Record<string, LazyExoticComponent<ComponentType>> = {
   '/drivers': named(fleet, 'DriversPage'),
   '/assign-drivers': named(fleet, 'AssignDriversPage'),
   '/collections': page(() => import('../pages/CollectionsPage')),
+  '/customer-collections': named(counter, 'CustomerCollectionPage'),
+  '/driver-commissions': named(counter, 'DriverCommissionsPage'),
   '/catalog': page(() => import('../pages/CatalogPage')),
   '/prices': page(() => import('../pages/PricesPage')),
   '/inventory': page(() => import('../pages/InventoryPage')),

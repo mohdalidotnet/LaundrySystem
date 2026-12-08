@@ -1,10 +1,20 @@
 /* CRUD screen definitions. Field and column names are the real database column names. */
+import { Wand2 } from 'lucide-react'
+import { useState } from 'react'
+import { ItemIcon } from '../components/ItemIcon'
+import { PayBillsButton } from '../components/PayBills'
 import { ActiveBadge, Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
 import type { FieldDef, ResourceConfig } from '../components/crud/types'
-import type { Row } from '../types'
+import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../contexts/ToastContext'
+import { http } from '../services/api'
+import type { ApiError, Row } from '../types'
 import { date, dateTime, money, num } from '../utils/format'
 
-const TRAN_TYPES = ['CASH', 'UPI', 'CARD', 'BANK', 'CHEQUE'].map((v) => ({ value: v, label: v }))
+// CREDIT = not paid now (on account); money received is CASH / CARD / FARWAN / CHEQUE
+const TRAN_TYPES = ['CASH', 'CARD', 'FARWAN', 'CHEQUE', 'CREDIT'].map((v) => ({ value: v, label: v }))
+const PAY_MODES = TRAN_TYPES.filter((t) => t.value !== 'CREDIT')
 const MOBILE = { value: /^\+?[0-9 ]{7,18}$/, message: 'Enter a valid phone number' }
 const active: FieldDef = { name: 'active', label: 'Active', type: 'switch', defaultValue: true }
 const activeCol = { key: 'active', header: 'Status', render: (r: Row) => <ActiveBadge active={r.active} /> }
@@ -21,7 +31,8 @@ export const customersConfig: ResourceConfig = {
     { key: 'customer_name', header: 'Customer', primary: true, sortKey: 'customer_name', render: (r) => title(r.customer_name, r.email) },
     { key: 'mobile', header: 'Mobile', render: (r) => <span className="mono">{r.mobile}</span> },
     { key: 'whatsapp_no', header: 'WhatsApp', hideOnMobile: true },
-    { key: 'street', header: 'Area', render: (r) => [r.building_no, r.street, r.landmark].filter(Boolean).join(', ') || '—' },
+    { key: 'customer_nature', header: 'Type', render: (r) => (r.customer_nature === 'HOUSE_DRIVER' ? 'House driver' : 'Normal') },
+    { key: 'street', header: 'Area', render: (r) => [r.building_no, r.street, r.zone, r.landmark].filter(Boolean).join(', ') || '—' },
     { key: 'default_inst_name', header: 'Home branch' },
     activeCol,
   ],
@@ -31,11 +42,16 @@ export const customersConfig: ResourceConfig = {
     { name: 'whatsapp_no', label: 'WhatsApp', type: 'tel', pattern: MOBILE },
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'default_inst_id', label: 'Home branch', type: 'select', lookup: 'branches' },
+    { name: 'customer_nature', label: 'Customer nature', type: 'select', required: true, defaultValue: 'NORMAL',
+      options: [{ value: 'NORMAL', label: 'Normal' }, { value: 'HOUSE_DRIVER', label: 'House driver' }] },
     { name: 'building_no', label: 'Building no.' },
     { name: 'street', label: 'Street' },
+    { name: 'zone', label: 'Zone' },
     { name: 'landmark', label: 'Landmark' },
     { name: 'pobox', label: 'P.O. Box' },
     { name: 'address', label: 'Address', type: 'textarea' },
+    { name: 'latitude', label: 'Latitude', type: 'decimal', step: '0.0000001', min: -90, max: 90, help: 'Map pin of the address' },
+    { name: 'longitude', label: 'Longitude', type: 'decimal', step: '0.0000001', min: -180, max: 180 },
     active,
   ],
 }
@@ -43,8 +59,10 @@ export const customersConfig: ResourceConfig = {
 /* ------------------------------------------------------------------ catalog */
 export const itemsConfig: ResourceConfig = {
   title: 'Items', singular: 'Item', subtitle: 'Garments and articles you process', endpoint: 'items', idKey: 'item_id',
-  screen: '/catalog', scope: 'tenant', label: (r) => r.item_name, searchPlaceholder: 'Search code or name…',
+  screen: '/catalog', scope: 'tenant', defaultOrdering: 'show_order', label: (r) => r.item_name, searchPlaceholder: 'Search code or name…',
   columns: [
+    { key: 'show_order', header: 'Order', align: 'right', sortKey: 'show_order' },
+    { key: 'icon', header: '', render: (r) => <ItemIcon icon={r.icon} name={r.item_name} size={28} /> },
     { key: 'item_code', header: 'Code', sortKey: 'item_code', render: (r) => <span className="badge b-slate plain mono">{r.item_code}</span> },
     { key: 'item_name', header: 'Item', primary: true, sortKey: 'item_name', render: (r) => title(r.item_name, r.local_name) },
     { key: 'cost', header: 'Cost', align: 'right', sortKey: 'cost', render: (r) => money(r.cost) },
@@ -54,11 +72,34 @@ export const itemsConfig: ResourceConfig = {
   fields: [
     { name: 'item_code', label: 'Item code', required: true, maxLength: 20, uppercase: true, readOnlyOnEdit: true },
     { name: 'item_name', label: 'Item name', required: true, maxLength: 100 },
-    { name: 'local_name', label: 'Local name', placeholder: 'e.g. Arabic name' },
+    { name: 'local_name', label: 'Local name', placeholder: 'e.g. Arabic name',
+      suggest: { label: 'Auto local name', from: 'item_name', get: async (name) => (await http.post<Record<string, string>>('/items/local-names/', { names: [name] }))[name] ?? '' } },
+    { name: 'show_order', label: 'Show order', type: 'number', min: 0, help: 'Order on the sale screen (lowest first); empty = at the end' },
+    { name: 'icon', label: 'Icon', type: 'icon', nameFrom: 'item_name', help: 'Pick an emoji or upload a small picture (shrunk to 96 px)' },
     { name: 'cost', label: 'Cost', type: 'decimal', required: true, min: 0, defaultValue: 0 },
     { name: 'tax_percent', label: 'Tax %', type: 'decimal', required: true, min: 0, max: 100, defaultValue: 0 },
     active,
   ],
+  toolbar: (reload) => <FillLocalNames reload={reload} />,
+}
+
+/** Fill the local name of every item that has none (existing names are kept). */
+function FillLocalNames({ reload }: { reload: () => void }) {
+  const { rights } = useAuth()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  if (!rights('/catalog').can_edit) return null
+  return (
+    <Button variant="secondary" icon={<Wand2 size={16} />} loading={busy} title="Fill the local (Arabic) name of items that have none"
+      onClick={async () => {
+        setBusy(true)
+        try {
+          const r = await http.post<{ updated: Row[] }>('/items/fill-local-names/')
+          toast.success(r.updated.length ? `Local name filled for ${r.updated.length} items` : 'Every item already has a local name')
+          reload()
+        } catch (e) { toast.error('Could not fill local names', (e as ApiError).message) } finally { setBusy(false) }
+      }}>Auto local names</Button>
+  )
 }
 
 export const serviceTypesConfig: ResourceConfig = {
@@ -240,18 +281,19 @@ export const supplierPaymentsConfig: ResourceConfig = {
   columns: [
     { key: 'voucher_no', header: 'Voucher', primary: true, render: (r) => title(r.voucher_no, date(r.payment_date)) },
     { key: 'supplier_name', header: 'Supplier' },
-    { key: 'purchase_id', header: 'Purchase', render: (r) => (r.purchase_id ? `#${r.purchase_id}` : '—') },
+    { key: 'purchase_id', header: 'Purchase', render: (r) => (r.purchase_id ? title(`#${r.purchase_id}`, r.supplier_reference_no ? `Inv ${r.supplier_reference_no}` : undefined) : 'On account') },
     { key: 'tran_type', header: 'Mode', render: (r) => <Badge value={r.tran_type} plain /> },
     { key: 'amount', header: 'Amount', align: 'right', render: (r) => <b className="mono">{money(r.amount)}</b> },
   ],
   fields: [
     { name: 'supplier_id', label: 'Supplier', type: 'select', lookup: 'suppliers', required: true },
-    { name: 'purchase_id', label: 'Against purchase', type: 'select', lookup: 'open-purchases', help: 'Leave empty for an on-account payment' },
+    { name: 'purchase_id', label: 'Against purchase', type: 'select', lookup: 'open-purchases', help: 'Leave empty for an on-account payment; use Pay bills for several bills' },
     { name: 'payment_date', label: 'Date', type: 'date', required: true, defaultValue: new Date().toLocaleDateString('en-CA') },
     { name: 'amount', label: 'Amount', type: 'decimal', required: true, min: 0.01 },
-    { name: 'tran_type', label: 'Payment mode', type: 'select', options: TRAN_TYPES, required: true, defaultValue: 'CASH' },
+    { name: 'tran_type', label: 'Payment mode', type: 'select', options: PAY_MODES, required: true, defaultValue: 'CASH' },
     { name: 'tran_reference', label: 'Reference' },
   ],
+  toolbar: (reload) => <PayBillsButton reload={reload} />,
 }
 
 const headConfig = (endpoint: string, singular: string, idKey: string, code: string, desc: string, screen: string): ResourceConfig => ({

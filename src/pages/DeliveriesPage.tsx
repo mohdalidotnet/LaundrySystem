@@ -86,6 +86,8 @@ const deliveriesConfig: ResourceConfig = {
     { key: 'driver_name', header: 'Driver', render: (r) => r.driver_name ?? 'Counter' },
     { key: 'vehicle_no', header: 'Vehicle', hideOnMobile: true },
     { key: 'received_by_name', header: 'Received by', render: (r) => r.received_by_name || '—' },
+    { key: 'assigned_date', header: 'Assigned', sortKey: 'assigned_date',
+      render: (r) => (r.assigned_date ? <div><div>{date(r.assigned_date)}</div><div className="cell-sub">{String(r.assigned_time ?? '').slice(0, 5)}</div></div> : '—') },
     { key: 'delivered_at', header: 'Delivered', sortKey: 'delivered_at',
       render: (r) => (r.delivered_at ? <div><div>{date(r.delivered_at)}</div><div className="cell-sub">{dateTime(r.delivered_at).slice(11)}</div></div> : '—') },
     { key: 'delivery_status', header: 'Status', render: (r) => <Badge value={r.delivery_status} label={DELIVERY_LABEL[r.delivery_status]} /> },

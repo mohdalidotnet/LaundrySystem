@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Option, Row } from '../../types'
 import type { Column } from '../ui/DataGrid'
 
-export type FieldType = 'text' | 'email' | 'tel' | 'number' | 'decimal' | 'date' | 'time' | 'textarea' | 'switch' | 'select' | 'password' | 'customer'
+export type FieldType = 'text' | 'email' | 'tel' | 'number' | 'decimal' | 'date' | 'time' | 'textarea' | 'switch' | 'select' | 'password' | 'customer' | 'icon'
 
 export interface FieldDef {
   name: string
@@ -31,6 +31,10 @@ export interface FieldDef {
   validate?: (value: unknown, values: Row) => string | true
   /** type 'customer': form field ← customer column, filled when a customer is picked (only if still empty) */
   fillFromCustomer?: Record<string, string>
+  /** a button under the input that fills it from another field, e.g. local name from the item name */
+  suggest?: { label: string; from: string; get: (source: string) => Promise<string> }
+  /** type 'icon': form field holding the item name, used to guess an emoji preview */
+  nameFrom?: string
 }
 
 export interface FilterDef {
@@ -69,4 +73,6 @@ export interface ResourceConfig {
   detail?: (row: Row) => [string, ReactNode][]
   rowActions?: (row: Row, reload: () => void) => ReactNode
   toPayload?: (values: Row, mode: 'create' | 'edit') => Row
+  /** extra buttons in the grid toolbar (e.g. a bulk action) */
+  toolbar?: (reload: () => void) => ReactNode
 }

@@ -59,7 +59,11 @@ export function CustomerPicker({ value, onChange, tenantId, invalid, onCreated, 
               {allowAdd && <Button size="sm" variant="secondary" icon={<UserPlus size={14} />} onClick={() => { setAdding(true); setOpen(false) }}>Add {typed ? `“${typed}”` : 'a new customer'}</Button>}
             </div>
           )}
-          {options.map((o) => <button type="button" key={o.value} onClick={() => { onChange(o); setOpen(false); setQ('') }}>{o.label}</button>)}
+          {options.map((o) => (
+            <button type="button" key={o.value} onClick={() => { onChange(o); setOpen(false); setQ('') }}>
+              {o.label}{(o as Option & { customer_nature?: string }).customer_nature === 'HOUSE_DRIVER' && <span className="badge b-violet" style={{ marginLeft: 8 }}>House driver</span>}
+            </button>
+          ))}
         </div>
       )}
       {adding && (

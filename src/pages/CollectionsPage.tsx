@@ -8,7 +8,7 @@ import type { Row } from '../types'
 import { Badge } from '../components/ui/Badge'
 import { dateTime, money } from '../utils/format'
 
-const TRAN = ['CASH', 'UPI', 'CARD', 'BANK', 'CHEQUE'].map((v) => ({ value: v, label: v }))
+const TRAN = ['CASH', 'CARD', 'FARWAN', 'CHEQUE'].map((v) => ({ value: v, label: v }))
 
 export const collectionsConfig: ResourceConfig = {
   title: 'Collections', singular: 'Payment', subtitle: 'Payments received against orders (collect from the order screen)',
@@ -32,7 +32,7 @@ function ReceiptAction({ row }: { row: Row }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button size="sm" variant="ghost" iconOnly icon={<Printer size={15} />} title="Payment receipt" aria-label={`Print receipt ${row.receipt_no}`} onClick={() => setOpen(true)} />
+      <Button size="sm" variant="ghost" iconOnly icon={<Printer size={15} />} title="Invoice receipt" aria-label={`Print receipt ${row.receipt_no}`} onClick={() => setOpen(true)} />
       {open && <ReceiptModal collectionId={Number(row.collection_id)} number={String(row.receipt_no)} onClose={() => setOpen(false)} />}
     </>
   )
