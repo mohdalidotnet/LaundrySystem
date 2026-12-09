@@ -15,23 +15,26 @@ import { guessIcon, isPicture, ItemIcon } from '../components/ItemIcon'
 import type { ApiError, Option, Order, Row } from '../types'
 import { date, money, today, uuid } from '../utils/format'
 
-interface MatrixItem { item_id: number; item_code: string; item_name: string; local_name: string | null; tax_percent: number; icon?: string | null; show_order?: number }
+interface MatrixItem { item_id: number; item_code: string; item_name: string; local_name: string | null; tax_percent: number; icon?: string | null; show_order?: number; dynamic_price?: boolean }
 interface MatrixService { service_type_id: number; service_type_name: string; service_local_name: string | null; extra_percent: number; reduction_percent: number }
 interface Matrix { items: MatrixItem[]; services: MatrixService[]; rates: Record<string, { rate: number; active: boolean }> }
 /** One row of the item grid; item/service stay empty until chosen. */
-interface Line { key: string; item_id?: number; service_type_id?: number; nos: string }
-interface FilledLine { key: string; item_id: number; service_type_id: number; nos: number }
+interface Line { key: string; item_id?: number; service_type_id?: number; nos: string; rate?: string }
+interface FilledLine { key: string; item_id: number; service_type_id: number; nos: number; rate?: string }
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 const blankLine = (): Line => ({ key: uuid(), nos: '1' })
 const withLocal = (name: string, local?: string | null) => (local ? `${name} · ${local}` : name)
 const FIRST_ROWS = 5
+/** decimal entry: digits and one dot ("1.", "0.5" stay as typed) */
+const decimal = (v: string) => { const t = v.replace(/[^0-9.]/g, ''); const i = t.indexOf('.'); return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '') }
 
 /** Same formula as the backend (and the existing custom_orders_details rows). */
 function priceLine(line: FilledLine, m: Matrix) {
   const item = m.items.find((i) => i.item_id === line.item_id)
   const svc = m.services.find((s) => s.service_type_id === line.service_type_id)
-  const rate = Number(m.rates[`${line.item_id}-${line.service_type_id}`]?.rate ?? 0)
+  // dynamic price items: the rate typed on the row; others: the price list rate
+  const rate = item?.dynamic_price && line.rate !== undefined ? Number(line.rate) || 0 : Number(m.rates[`${line.item_id}-${line.service_type_id}`]?.rate ?? 0)
   const base = r2(line.nos * rate)
   const adj = r2((base * (Number(svc?.extra_percent ?? 0) - Number(svc?.reduction_percent ?? 0))) / 100)
   const tax = r2(((base + adj) * Number(item?.tax_percent ?? 0)) / 100)
@@ -78,7 +81,7 @@ export default function OrderBuilderPage() {
       // older orders may mix service types: the first one becomes the order's service type
       const sid = details[0]?.service_type_id ?? null
       setServiceId(sid)
-      const rows: Line[] = details.map((d) => ({ key: uuid(), item_id: d.item_id, service_type_id: sid ?? d.service_type_id, nos: String(Number(d.nos)) }))
+      const rows: Line[] = details.map((d) => ({ key: uuid(), item_id: d.item_id, service_type_id: sid ?? d.service_type_id, nos: String(Number(d.nos)), rate: String(Number(d.unit_price)) }))
       setLines([...rows, ...Array.from({ length: Math.max(1, FIRST_ROWS - rows.length) }, blankLine)])
     }).catch((e: ApiError) => setError(e.message))
   }, [editing, id])
@@ -123,7 +126,7 @@ export default function OrderBuilderPage() {
   }, [matrix, serviceId])
 
   const filled: FilledLine[] = lines.filter((l) => l.item_id && l.service_type_id)
-    .map((l) => ({ key: l.key, item_id: l.item_id!, service_type_id: l.service_type_id!, nos: Number(l.nos) }))
+    .map((l) => ({ key: l.key, item_id: l.item_id!, service_type_id: l.service_type_id!, nos: Number(l.nos), rate: l.rate }))
   const priced = useMemo(() => new Map(matrix ? filled.map((l) => [l.key, priceLine(l, matrix)]) : []), [filled, matrix])
   const totals = [...priced.values()].reduce((t, p) => ({ base: t.base + p.base, adj: t.adj + p.adj, tax: t.tax + p.tax, cost: t.cost + p.cost }), { base: 0, adj: 0, tax: 0, cost: 0 })
 
@@ -136,7 +139,13 @@ export default function OrderBuilderPage() {
   const chooseItem = (key: string, value: string) => {
     if (!value) return updateLine(key, { item_id: undefined, service_type_id: undefined })
     const [item_id, service_type_id] = value.split('-').map(Number)
-    updateLine(key, { item_id, service_type_id })
+    updateLine(key, { item_id, service_type_id, rate: startRate(item_id, service_type_id) })
+  }
+  /** dynamic price: the row starts at the price list rate (empty when it is 0, so the counter types it) */
+  const startRate = (item_id: number, sid: number) => {
+    if (!matrix?.items.find((i) => i.item_id === item_id)?.dynamic_price) return undefined
+    const r = Number(matrix.rates[`${item_id}-${sid}`]?.rate ?? 0)
+    return r > 0 ? String(r) : ''
   }
   /** Price list box: a click adds the item (1 more if it is already on a row, else the first empty row or a new one). */
   const addItem = (item_id: number) => {
@@ -145,8 +154,9 @@ export default function OrderBuilderPage() {
       const found = ls.find((l) => l.item_id === item_id)
       if (found) return ls.map((l) => (l === found ? { ...l, nos: String(r2((Number(l.nos) || 0) + 1)) } : l))
       const blank = ls.find((l) => !l.item_id)
-      if (blank) return ls.map((l) => (l === blank ? { ...l, item_id, service_type_id: serviceId, nos: '1' } : l))
-      return [...ls, { key: uuid(), item_id, service_type_id: serviceId, nos: '1' }]
+      const rate = startRate(item_id, serviceId)
+      if (blank) return ls.map((l) => (l === blank ? { ...l, item_id, service_type_id: serviceId, nos: '1', rate } : l))
+      return [...ls, { key: uuid(), item_id, service_type_id: serviceId, nos: '1', rate }]
     })
   }
   const listItems = useMemo(() => {
@@ -164,8 +174,11 @@ export default function OrderBuilderPage() {
     if (!filled.length) return setError('Add at least one item.')
     if (filled.some((l) => !(l.nos > 0))) return setError('Quantity must be greater than zero on every row.')
     if (filled.some((l) => !matrix?.rates[`${l.item_id}-${l.service_type_id}`]?.active)) return setError('Some items have no price for this service type. Change or remove them.')
+    const noRate = filled.filter((l) => matrix?.items.find((i) => i.item_id === l.item_id)?.dynamic_price && !(Number(l.rate) > 0))
+    if (noRate.length) return setError(`Enter the rate for ${noRate.map((l) => matrix?.items.find((i) => i.item_id === l.item_id)?.item_name).join(', ')} (dynamic price).`)
     if (isTenantWide && !editing && !instId) return setError('Select the branch for this order.')
-    const items = filled.map((l) => ({ item_id: l.item_id, service_type_id: l.service_type_id, nos: l.nos }))
+    const items = filled.map((l) => ({ item_id: l.item_id, service_type_id: l.service_type_id, nos: l.nos,
+      ...(matrix?.items.find((i) => i.item_id === l.item_id)?.dynamic_price ? { rate: Number(l.rate) || 0 } : {}) }))
     const adv = Number(advance || 0)
     const disc = editing ? 0 : Number(discount || 0)
     if (adv < 0) return setError('Advance cannot be negative.')
@@ -260,16 +273,16 @@ export default function OrderBuilderPage() {
             </div>
             <div className="price-box" aria-label="Item price list">
               {!listItems.length ? <div className="muted" style={{ padding: 16 }}>{q ? 'Nothing matches the search.' : 'No prices for this service.'}</div> : (
-                <div className="price-grid">
+                <div className="pick-grid">
                   {listItems.map((i) => {
                     const n = lines.find((l) => l.item_id === i.item_id)?.nos
                     return (
-                      <button type="button" key={i.item_id} className={`price-card ${n ? 'in' : ''}`} onClick={() => addItem(i.item_id)} title={`Add ${withLocal(i.item_name, i.local_name)}`}>
-                        {n && <span className="price-card-qty">{n}</span>}
+                      <button type="button" key={i.item_id} className={`pick-card ${n ? 'in' : ''}`} onClick={() => addItem(i.item_id)} title={`Add ${withLocal(i.item_name, i.local_name)}`}>
+                        {n && <span className="pick-card-qty">{n}</span>}
                         <ItemIcon icon={i.icon} name={i.item_name} size={44} />
                         <b>{i.item_name}</b>
                         {i.local_name && <span className="cell-sub">{i.local_name}</span>}
-                        <span className="price-card-rate mono">{money(matrix.rates[`${i.item_id}-${serviceId}`]?.rate)}</span>
+                        <span className="pick-card-rate mono">{i.dynamic_price && !Number(matrix.rates[`${i.item_id}-${serviceId}`]?.rate) ? 'Dynamic' : money(matrix.rates[`${i.item_id}-${serviceId}`]?.rate)}</span>
                       </button>
                     )
                   })}
@@ -302,10 +315,13 @@ export default function OrderBuilderPage() {
                 </select>
                 </div>
                 <label className="ol-cell"><span className="ol-cap">Rate</span>
-                  <input className="input" readOnly tabIndex={-1} placeholder="Rate" value={p ? money(p.rate, false) : ''} aria-label="Rate" title="Rate from the price list" /></label>
+                  {p?.item?.dynamic_price
+                    ? <input className={`input rate-dynamic ${!(Number(l.rate) > 0) ? 'invalid' : ''}`} inputMode="decimal" placeholder="Rate" value={l.rate ?? ''} aria-label="Rate"
+                        title="Dynamic price: type the rate" onChange={(e) => updateLine(l.key, { rate: decimal(e.target.value) })} />
+                    : <input className="input" readOnly tabIndex={-1} placeholder="Rate" value={p ? money(p.rate, false) : ''} aria-label="Rate" title="Rate from the price list" />}</label>
                 <label className="ol-cell"><span className="ol-cap">Qty</span>
                   <input className={`input ${l.nos !== '' && !(Number(l.nos) > 0) ? 'invalid' : ''}`} inputMode="decimal" value={l.nos} aria-label="Quantity"
-                    onChange={(e) => updateLine(l.key, { nos: e.target.value.replace(/[^0-9.]/g, '') })} /></label>
+                    onChange={(e) => updateLine(l.key, { nos: decimal(e.target.value) })} /></label>
                 <div className="ol-cell ol-price"><span className="ol-cap">Price</span>
                   <b className="mono" title={p ? `Base ${money(p.base, false)} · adj ${money(p.adj, false)} · tax ${money(p.tax, false)}` : undefined}>{p ? money(p.base + p.adj, false) : '—'}</b></div>
                 <Button variant="secondary" size="sm" className="ol-remove" onClick={() => removeLine(l.key)}>Remove</Button>

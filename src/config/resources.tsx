@@ -67,6 +67,7 @@ export const itemsConfig: ResourceConfig = {
     { key: 'item_name', header: 'Item', primary: true, sortKey: 'item_name', render: (r) => title(r.item_name, r.local_name) },
     { key: 'cost', header: 'Cost', align: 'right', sortKey: 'cost', render: (r) => money(r.cost) },
     { key: 'tax_percent', header: 'Tax %', align: 'right', render: (r) => `${num(r.tax_percent, 2)}%` },
+    { key: 'dynamic_price', header: 'Price', render: (r) => (r.dynamic_price ? <span className="badge b-amber">Dynamic</span> : <span className="cell-sub">Fixed</span>) },
     activeCol,
   ],
   fields: [
@@ -78,6 +79,8 @@ export const itemsConfig: ResourceConfig = {
     { name: 'icon', label: 'Icon', type: 'icon', nameFrom: 'item_name', help: 'Pick an emoji or upload a small picture (shrunk to 160 px)' },
     { name: 'cost', label: 'Cost', type: 'decimal', required: true, min: 0, defaultValue: 0 },
     { name: 'tax_percent', label: 'Tax %', type: 'decimal', required: true, min: 0, max: 100, defaultValue: 0 },
+    { name: 'dynamic_price', label: 'Dynamic price', type: 'switch', defaultValue: false, placeholder: 'Rate typed on the sale',
+      help: 'Ticked: the price list rate may be 0, and the counter enters the rate on each sale' },
     active,
   ],
   toolbar: (reload) => <FillLocalNames reload={reload} />,

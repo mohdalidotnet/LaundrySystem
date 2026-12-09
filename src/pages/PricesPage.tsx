@@ -40,6 +40,7 @@ export default function PricesPage() {
   const isMobile = useIsMobile()
   const adj = (sv: Row) => Number(sv.extra_percent) > 0 ? `+${Number(sv.extra_percent)}%` : Number(sv.reduction_percent) > 0 ? `−${Number(sv.reduction_percent)}%` : ''
   const itemSub = (i: Row) => [i.item_code, i.local_name, Number(i.tax_percent) ? `Tax ${Number(i.tax_percent)}%` : null].filter(Boolean).join(' · ')
+  const itemTitle = (i: Row) => <div className="cell-title" title={i.item_name}><ItemIcon icon={i.icon} name={i.item_name} size={28} /><span>{i.item_name}</span>{i.dynamic_price && <span className="price-tag" title="Dynamic price: rate 0 allowed, typed on the sale">Dynamic</span>}</div>
   const cell = (key: string) => (
     <input className={`price-input ${key in dirty ? 'dirty' : ''}`} inputMode="decimal" disabled={!canEdit} aria-label={`Rate ${key}`}
       value={value(key)} placeholder="—" onChange={(e) => setDirty((d) => ({ ...d, [key]: e.target.value.replace(/[^0-9.]/g, '') }))} />
@@ -52,6 +53,8 @@ export default function PricesPage() {
       const existing = data?.rates[key]
       if (v === '' && !existing) continue
       if (v !== '' && (isNaN(Number(v)) || Number(v) < 0)) { toast.error('Invalid rate', `Check the value for cell ${key}`); return }
+      const it = data?.items.find((x) => Number(x.item_id) === item_id)
+      if (v !== '' && Number(v) === 0 && !it?.dynamic_price) { toast.error('Rate 0 not allowed', `${it?.item_name ?? 'This item'}: rate 0 is allowed only for items marked Dynamic price (Catalogue).`); return }
       rows.push({ item_id, service_id, rate: v === '' ? Number(existing?.rate ?? 0) : Number(v), active: v !== '' })
     }
     if (!rows.length) { setDirty({}); return }
@@ -80,7 +83,7 @@ export default function PricesPage() {
             <div className="price-cards">
               {items.map((i) => (
                 <div key={i.item_id} className="price-card">
-                  <div className="price-card-head"><div className="cell-title"><ItemIcon icon={i.icon} name={i.item_name} size={28} /> {i.item_name}</div><div className="cell-sub">{itemSub(i)}</div></div>
+                  <div className="price-card-head">{itemTitle(i)}<div className="cell-sub">{itemSub(i)}</div></div>
                   <div className="price-card-grid">
                     {data.services.map((s) => {
                       const key = `${i.item_id}-${s.service_type_id}`
@@ -91,17 +94,26 @@ export default function PricesPage() {
               ))}
             </div>
           ) : (
-            <table className="table price-grid">
-              <colgroup><col className="price-grid-item" />{data.services.map((s) => <col key={s.service_type_id} />)}</colgroup>
+            <>
+            <div className="price-table-wrap">
+            <table className="table price-grid" style={{ minWidth: 260 + data.services.length * 132 }}>
+              <colgroup><col className="price-grid-item" />{data.services.map((s) => <col key={s.service_type_id} className="price-grid-svc" />)}</colgroup>
               <thead><tr><th>Item</th>{data.services.map((s) => (
-                <th key={s.service_type_id}>{s.service_type_name}{adj(s) && <div className="cell-sub">{adj(s)}</div>}</th>))}</tr></thead>
+                <th key={s.service_type_id} title={[s.service_type_name, s.service_local_name].filter(Boolean).join(' · ')}>{s.service_type_name}{adj(s) && <div className="cell-sub">{adj(s)}</div>}</th>))}</tr></thead>
               <tbody>{items.map((i) => (
                 <tr key={i.item_id}>
-                  <td><div className="cell-title"><ItemIcon icon={i.icon} name={i.item_name} size={28} /> {i.item_name}</div><div className="cell-sub">{itemSub(i)}</div></td>
+                  <td>{itemTitle(i)}<div className="cell-sub">{itemSub(i)}</div></td>
                   {data.services.map((s) => { const key = `${i.item_id}-${s.service_type_id}`; return <td key={key}>{cell(key)}</td> })}
                 </tr>))}
               </tbody>
             </table>
+            </div>
+            <div className="price-legend" style={{ paddingTop: 10 }}>
+              <span>{items.length} items × {data.services.length} service types</span>
+              <span>Empty cell = not offered</span>
+              <span><span className="price-tag" style={{ marginLeft: 0 }}>Dynamic</span> rate 0 allowed, typed on the sale</span>
+            </div>
+            </>
           )}
       </div>
     </div>
