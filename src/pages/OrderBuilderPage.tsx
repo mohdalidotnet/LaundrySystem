@@ -250,6 +250,8 @@ export default function OrderBuilderPage() {
             </div>
           )}
 
+        {/* price list and cart side by side, sized to the screen; each scrolls inside its own box */}
+        <div className={`order-work ${matrix && serviceId ? '' : 'single'}`}>
         {matrix && !!serviceId && (
           <div className="price-list">
             <div className="price-list-top">
@@ -277,6 +279,11 @@ export default function OrderBuilderPage() {
           </div>
         )}
 
+        <div className="order-cart">
+        <div className="price-list-top">
+          <div className="section-label" style={{ margin: 0 }}>Cart · {filled.length} {filled.length === 1 ? 'item' : 'items'}</div>
+          <Button variant="secondary" size="sm" icon={<Plus size={15} />} onClick={() => setLines((ls) => [...ls, blankLine()])}>Add row</Button>
+        </div>
         <div className="order-lines">
           <div className="ol-row ol-head"><span>Item</span><span>Rate</span><span>Qty</span><span>Price</span><span /></div>
           {lines.map((l) => {
@@ -306,11 +313,13 @@ export default function OrderBuilderPage() {
             )
           })}
         </div>
+        </div>
+        </div>
 
         {error && <div className="form-error">{error}</div>}
 
         <div className="order-foot">
-          <Button variant="secondary" icon={<Plus size={15} />} onClick={() => setLines((ls) => [...ls, blankLine()])}>Add row</Button>
+          <span />
           <div className="order-total">
             <span>Total before tax</span>
             <b className="mono">{money(totals.base + totals.adj, false)}</b>
