@@ -111,6 +111,17 @@ export default function DashboardPage() {
           )) : <EmptyState icon={<PackageCheck size={24} />} title="No orders yet" />}
         </div>
         <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+          {!!data.collections_today?.length && (
+            <div className="card">
+              <div className="card-head"><h3>Collections by mode today</h3></div>
+              {data.collections_today.map((p) => (
+                <div key={p.tran_type} className="list-row">
+                  <span>{p.tran_type === 'DISCOUNT' ? 'Discount' : p.tran_type.charAt(0) + p.tran_type.slice(1).toLowerCase()} <span className="cell-sub">· {p.n}</span></span>
+                  <b className="mono">{money(p.amount)}</b>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="card">
             <div className="card-head"><h3>Payment mix · 14 days</h3></div>
             {data.payment_mix.length ? (

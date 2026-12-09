@@ -61,6 +61,7 @@ export default function OrderBuilderPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [bookings, setBookings] = useState<Row[]>([])
+  const [prev, setPrev] = useState<{ count: number; total: number } | null>(null)
   const idem = useMemo(() => uuid(), [])
   const branches = useLookup(isTenantWide ? 'branches' : undefined, { tenant_id: isSuper ? tenantId : undefined })
   const tenants = useLookup(isSuper ? 'tenants' : undefined)
@@ -99,6 +100,16 @@ export default function OrderBuilderPage() {
     if (!customer || editing) { setBookings([]); return }
     resource('bookings').all({ customer_id: customer.value, status: 'PICKED_UP' }).then(setBookings).catch(() => setBookings([]))
   }, [customer, isSuper, editing])
+
+  // previous balance: what the customer still owes on earlier orders, shown as soon as the customer is chosen
+  useEffect(() => {
+    setPrev(null)
+    if (!customer || editing) return
+    let live = true
+    http.get<{ count: number; total: number }>('/orders/previous-balance/', { params: { customer_id: customer.value } })
+      .then((r) => { if (live) setPrev({ count: r.count, total: Number(r.total) }) }).catch(() => {})
+    return () => { live = false }
+  }, [customer, editing])
 
   /** services that have at least one priced item */
   const services = useMemo(() => (matrix?.services ?? []).filter((s) => matrix!.items.some((i) => matrix!.rates[`${i.item_id}-${s.service_type_id}`]?.active)), [matrix])
@@ -185,6 +196,9 @@ export default function OrderBuilderPage() {
           )}
           <div className="field full"><label>Customer<span className="req">*</span></label>
             {editing ? <b>{customer?.label}</b> : <CustomerPicker value={customer} onChange={setCustomer} tenantId={isSuper ? tenantId : undefined} />}
+            {!editing && customer && prev && (prev.total > 0
+              ? <div className="prev-balance" role="status"><span>Previous balance{prev.count > 1 ? ` · ${prev.count} unpaid orders` : ' · 1 unpaid order'}</span><b className="mono">{money(prev.total)}</b></div>
+              : <small className="cell-sub">No previous balance</small>)}
           </div>
           {!editing && (
             <div className={`field ${mode === 'PICKUP' ? '' : 'full'}`}><label>How it arrived</label>

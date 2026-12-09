@@ -183,6 +183,8 @@ export interface DashboardData {
   status_counts: Record<string, number>
   trend: { date: string; orders: number; billed: number; collected: number }[]
   payment_mix: { tran_type: string; amount: number; n: number }[]
+  /** today only: CASH, CARD, FARWAN, CHEQUE, then DISCOUNT */
+  collections_today?: { tran_type: string; amount: number; n: number }[]
   recent_orders: Pick<Order, 'order_id' | 'order_no' | 'customer_name' | 'order_date' | 'status' | 'payment_status' | 'total_due' | 'balance'>[]
   upcoming_pickups: { booking_id: ID; booking_date: string; booking_time: string; status: string; customer__customer_name: string; pickup_address: string | null }[]
 }

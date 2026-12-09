@@ -250,7 +250,7 @@ export default function OrderDetailPage() {
         </div>
       </div>
 
-      {modal === 'receipt' && <ReceiptModal orderId={order.order_id} number={order.order_no} onClose={() => { setModal(null); if (params.get('receipt')) setParams({}, { replace: true }) }} />}
+      {modal === 'receipt' && <ReceiptModal orderId={order.order_id} number={order.order_no} previousBalance={Number(order.previous_unpaid?.total ?? 0)} onClose={() => { setModal(null); if (params.get('receipt')) setParams({}, { replace: true }) }} />}
       {modal === 'collect' && <CollectModal order={order} onClose={() => setModal(null)} onDone={(o) => {
         setOrder(o); setModal(null); toast.success('Payment collected', money(o.advance))
         // open the receipt of the payment just taken (the newest active collection)

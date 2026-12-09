@@ -6,10 +6,11 @@ import { Button } from './ui/Button'
 import { Loader } from './ui/Misc'
 import { Modal } from './ui/Modal'
 import { WhatsAppButton } from './WhatsAppButton'
+import { money } from '../utils/format'
 
 /** 80 mm thermal receipt (PDF from the server): preview, print, save as PDF, send on WhatsApp.
  *  Order receipt: pass orderId. Invoice receipt: pass collectionId. `number` is shown in the title and file name. */
-export function ReceiptModal({ orderId, collectionId, number, onClose }: { orderId?: number; collectionId?: number; number: string; onClose: () => void }) {
+export function ReceiptModal({ orderId, collectionId, number, previousBalance, onClose }: { orderId?: number; collectionId?: number; number: string; previousBalance?: number; onClose: () => void }) {
   const endpoint = collectionId ? `/collections/${collectionId}/receipt/` : `/orders/${orderId}/receipt/`
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -45,6 +46,7 @@ export function ReceiptModal({ orderId, collectionId, number, onClose }: { order
         <Button variant="secondary" icon={<Download size={16} />} disabled={!url} onClick={save}>Save PDF</Button>
         <Button icon={<Printer size={16} />} disabled={!url} onClick={print}>Print</Button>
       </>}>
+      {Number(previousBalance) > 0 && <div className="prev-balance" role="status"><span>Previous balance (earlier unpaid orders)</span><b className="mono">{money(Number(previousBalance))}</b></div>}
       {waError && <div className="form-error" style={{ marginBottom: 10 }}>{waError}</div>}
       {error ? <div className="form-error">{error}</div>
         : !url ? <div style={{ padding: 32 }}><Loader label="Preparing the receipt…" /></div>
