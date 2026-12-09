@@ -62,6 +62,7 @@ export default function OrderBuilderPage() {
   const [error, setError] = useState<string | null>(null)
   const [bookings, setBookings] = useState<Row[]>([])
   const [prev, setPrev] = useState<{ count: number; total: number } | null>(null)
+  const [q, setQ] = useState('')
   const idem = useMemo(() => uuid(), [])
   const branches = useLookup(isTenantWide ? 'branches' : undefined, { tenant_id: isSuper ? tenantId : undefined })
   const tenants = useLookup(isSuper ? 'tenants' : undefined)
@@ -137,6 +138,23 @@ export default function OrderBuilderPage() {
     const [item_id, service_type_id] = value.split('-').map(Number)
     updateLine(key, { item_id, service_type_id })
   }
+  /** Price list box: a click adds the item (1 more if it is already on a row, else the first empty row or a new one). */
+  const addItem = (item_id: number) => {
+    if (!serviceId) return
+    setLines((ls) => {
+      const found = ls.find((l) => l.item_id === item_id)
+      if (found) return ls.map((l) => (l === found ? { ...l, nos: String(r2((Number(l.nos) || 0) + 1)) } : l))
+      const blank = ls.find((l) => !l.item_id)
+      if (blank) return ls.map((l) => (l === blank ? { ...l, item_id, service_type_id: serviceId, nos: '1' } : l))
+      return [...ls, { key: uuid(), item_id, service_type_id: serviceId, nos: '1' }]
+    })
+  }
+  const listItems = useMemo(() => {
+    if (!matrix || !serviceId) return []
+    const needle = q.trim().toLowerCase()
+    return matrix.items.filter((i) => matrix.rates[`${i.item_id}-${serviceId}`]?.active)
+      .filter((i) => !needle || [i.item_name, i.local_name, i.item_code].some((x) => x?.toLowerCase().includes(needle)))
+  }, [matrix, serviceId, q])
   const removeLine = (key: string) => setLines((ls) => (ls.length > 1 ? ls.filter((l) => l.key !== key) : [blankLine()]))
 
   const submit = async () => {
@@ -231,6 +249,33 @@ export default function OrderBuilderPage() {
               ))}
             </div>
           )}
+
+        {matrix && !!serviceId && (
+          <div className="price-list">
+            <div className="price-list-top">
+              <div className="section-label" style={{ margin: 0 }}>Item price list</div>
+              <input className="input" placeholder="Search item, code or local name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
+            </div>
+            <div className="price-box" aria-label="Item price list">
+              {!listItems.length ? <div className="muted" style={{ padding: 16 }}>{q ? 'Nothing matches the search.' : 'No prices for this service.'}</div> : (
+                <div className="price-grid">
+                  {listItems.map((i) => {
+                    const n = lines.find((l) => l.item_id === i.item_id)?.nos
+                    return (
+                      <button type="button" key={i.item_id} className={`price-card ${n ? 'in' : ''}`} onClick={() => addItem(i.item_id)} title={`Add ${withLocal(i.item_name, i.local_name)}`}>
+                        {n && <span className="price-card-qty">{n}</span>}
+                        <ItemIcon icon={i.icon} name={i.item_name} size={44} />
+                        <b>{i.item_name}</b>
+                        {i.local_name && <span className="cell-sub">{i.local_name}</span>}
+                        <span className="price-card-rate mono">{money(matrix.rates[`${i.item_id}-${serviceId}`]?.rate)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="order-lines">
           <div className="ol-row ol-head"><span>Item</span><span>Rate</span><span>Qty</span><span>Price</span><span /></div>
