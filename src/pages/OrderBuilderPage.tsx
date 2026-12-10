@@ -15,7 +15,7 @@ import { guessIcon, isPicture, ItemIcon } from '../components/ItemIcon'
 import type { ApiError, Option, Order, Row } from '../types'
 import { date, money, today, uuid } from '../utils/format'
 
-interface MatrixItem { item_id: number; item_code: string; item_name: string; local_name: string | null; tax_percent: number; icon?: string | null; show_order?: number; dynamic_price?: boolean }
+interface MatrixItem { item_id: number; item_code: string; item_name: string; local_name: string | null; tax_percent: number; icon?: string | null; show_order?: number; dynamic_price?: boolean; dynamic_sized?: boolean }
 interface MatrixService { service_type_id: number; service_type_name: string; service_local_name: string | null; extra_percent: number; reduction_percent: number }
 interface Matrix { items: MatrixItem[]; services: MatrixService[]; rates: Record<string, { rate: number; active: boolean }> }
 /** One row of the item grid; item/service stay empty until chosen. */
@@ -28,6 +28,9 @@ const withLocal = (name: string, local?: string | null) => (local ? `${name} · 
 const FIRST_ROWS = 5
 /** decimal entry: digits and one dot ("1.", "0.5" stay as typed) */
 const decimal = (v: string) => { const t = v.replace(/[^0-9.]/g, ''); const i = t.indexOf('.'); return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '') }
+/** quantity: decimals only for items marked Dynamic sized, whole numbers for the others */
+const qty = (v: string, sized?: boolean) => (sized ? decimal(v) : v.replace(/[^0-9]/g, ''))
+const wholeQty = (nos: string) => { const n = Math.floor(Number(nos) || 0); return String(n > 0 ? n : 1) }
 
 /** Same formula as the backend (and the existing custom_orders_details rows). */
 function priceLine(line: FilledLine, m: Matrix) {
@@ -139,7 +142,9 @@ export default function OrderBuilderPage() {
   const chooseItem = (key: string, value: string) => {
     if (!value) return updateLine(key, { item_id: undefined, service_type_id: undefined })
     const [item_id, service_type_id] = value.split('-').map(Number)
-    updateLine(key, { item_id, service_type_id, rate: startRate(item_id, service_type_id) })
+    const sized = matrix?.items.find((i) => i.item_id === item_id)?.dynamic_sized
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, item_id, service_type_id, rate: startRate(item_id, service_type_id),
+      nos: sized || l.nos === '' ? l.nos : wholeQty(l.nos) } : l)))
   }
   /** dynamic price: the row starts at the price list rate (empty when it is 0, so the counter types it) */
   const startRate = (item_id: number, sid: number) => {
@@ -173,6 +178,8 @@ export default function OrderBuilderPage() {
     if (!serviceId) return setError('Select the service type.')
     if (!filled.length) return setError('Add at least one item.')
     if (filled.some((l) => !(l.nos > 0))) return setError('Quantity must be greater than zero on every row.')
+    const notWhole = filled.filter((l) => !Number.isInteger(l.nos) && !matrix?.items.find((i) => i.item_id === l.item_id)?.dynamic_sized)
+    if (notWhole.length) return setError(`Quantity of ${notWhole.map((l) => matrix?.items.find((i) => i.item_id === l.item_id)?.item_name).join(', ')} must be a whole number.`)
     if (filled.some((l) => !matrix?.rates[`${l.item_id}-${l.service_type_id}`]?.active)) return setError('Some items have no price for this service type. Change or remove them.')
     const noRate = filled.filter((l) => matrix?.items.find((i) => i.item_id === l.item_id)?.dynamic_price && !(Number(l.rate) > 0))
     if (noRate.length) return setError(`Enter the rate for ${noRate.map((l) => matrix?.items.find((i) => i.item_id === l.item_id)?.item_name).join(', ')} (dynamic price).`)
@@ -320,8 +327,9 @@ export default function OrderBuilderPage() {
                         title="Dynamic price: type the rate" onChange={(e) => updateLine(l.key, { rate: decimal(e.target.value) })} />
                     : <input className="input" readOnly tabIndex={-1} placeholder="Rate" value={p ? money(p.rate, false) : ''} aria-label="Rate" title="Rate from the price list" />}</label>
                 <label className="ol-cell"><span className="ol-cap">Qty</span>
-                  <input className={`input ${l.nos !== '' && !(Number(l.nos) > 0) ? 'invalid' : ''}`} inputMode="decimal" value={l.nos} aria-label="Quantity"
-                    onChange={(e) => updateLine(l.key, { nos: decimal(e.target.value) })} /></label>
+                  <input className={`input ${l.nos !== '' && !(Number(l.nos) > 0) ? 'invalid' : ''}`} inputMode={p?.item?.dynamic_sized ? 'decimal' : 'numeric'} value={l.nos} aria-label="Quantity"
+                    title={p?.item?.dynamic_sized ? 'Dynamic sized: decimals allowed' : 'Whole number'}
+                    onChange={(e) => updateLine(l.key, { nos: qty(e.target.value, p?.item?.dynamic_sized) })} /></label>
                 <div className="ol-cell ol-price"><span className="ol-cap">Price</span>
                   <b className="mono" title={p ? `Base ${money(p.base, false)} · adj ${money(p.adj, false)} · tax ${money(p.tax, false)}` : undefined}>{p ? money(p.base + p.adj, false) : '—'}</b></div>
                 <Button variant="secondary" size="sm" className="ol-remove" onClick={() => removeLine(l.key)}>Remove</Button>

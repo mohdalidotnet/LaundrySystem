@@ -68,6 +68,7 @@ export const itemsConfig: ResourceConfig = {
     { key: 'cost', header: 'Cost', align: 'right', sortKey: 'cost', render: (r) => money(r.cost) },
     { key: 'tax_percent', header: 'Tax %', align: 'right', render: (r) => `${num(r.tax_percent, 2)}%` },
     { key: 'dynamic_price', header: 'Price', render: (r) => (r.dynamic_price ? <span className="badge b-amber">Dynamic</span> : <span className="cell-sub">Fixed</span>) },
+    { key: 'dynamic_sized', header: 'Qty', render: (r) => (r.dynamic_sized ? <span className="badge b-amber">Decimal</span> : <span className="cell-sub">Whole</span>) },
     activeCol,
   ],
   fields: [
@@ -81,6 +82,8 @@ export const itemsConfig: ResourceConfig = {
     { name: 'tax_percent', label: 'Tax %', type: 'decimal', required: true, min: 0, max: 100, defaultValue: 0 },
     { name: 'dynamic_price', label: 'Dynamic price', type: 'switch', defaultValue: false, placeholder: 'Rate typed on the sale',
       help: 'Ticked: the price list rate may be 0, and the counter enters the rate on each sale' },
+    { name: 'dynamic_sized', label: 'Dynamic sized', type: 'switch', defaultValue: false, placeholder: 'Decimal quantity on the sale',
+      help: 'Ticked: the quantity on the sale may have decimals (e.g. 2.5); otherwise whole numbers only' },
     active,
   ],
   toolbar: (reload) => <FillLocalNames reload={reload} />,
