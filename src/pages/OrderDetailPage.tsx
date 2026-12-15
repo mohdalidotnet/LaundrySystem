@@ -76,6 +76,8 @@ function DeliverModal({ order, onClose, onDone }: { order: Order; onClose: () =>
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const submit = async () => {
     if (form.delivery_status === 'DELIVERED' && !form.received_by_name.trim()) return setErr('Enter who received the order.')
+    if (form.delivery_status === 'DELIVERED' && Number(order.balance) > 0 && !(order as Order & { credit_invoice?: unknown }).credit_invoice)
+      return setErr(`Balance of ${money(order.balance)} is due. Collect the balance first: choose a mode (Cash, Card, Farwan, Cheque or Credit).`)
     if (form.driver_id && (!form.assigned_date || !form.assigned_time)) return setErr('Enter the assigned date and time.')
     setBusy(true)
     try {
